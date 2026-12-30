@@ -1,0 +1,45 @@
+// 예시 자료로 사이트를 만들어 모든 쪽의 필수 요소를 확인한다 (키 없이).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+process.env.SITE_OUT = 'tmp-test-site';
+const { build } = await import('../tools/build.mjs');
+
+const walk = async d => (await fs.readdir(d, { withFileTypes: true })).flatMap(e => e.isDirectory() ? [] : [path.join(d, e.name)]).concat(...await Promise.all((await fs.readdir(d, { withFileTypes: true })).filter(e => e.isDirectory()).map(e => walk(path.join(d, e.name)))));
+
+test('예시 자료 빌드: 쪽마다 제목·설명·og·canonical·출처·측정 주', async () => {
+  const r = await build({ sample: true });
+  assert.ok(r.sample);
+  const files = (await walk('tmp-test-site')).filter(f => f.endsWith('.html'));
+  assert.ok(files.length >= 6);
+  for (const f of files) {
+    const h = await fs.readFile(f, 'utf8');
+    assert.match(h, /<title>[^<]{6,}<\/title>/, f);
+    assert.match(h, /<meta name="description" content="[^"]{20,}">/, f);
+    assert.match(h, /property="og:image" content="https:\/\/coo001\.github\.io\/eomma-eomji\/og\//, f);
+    assert.match(h, /rel="canonical"/, f);
+    assert.match(h, /출처: <a href="https:\/\/www\.genrank\.com\/ko-kr">GenRank\.com<\/a>/, f);
+    assert.match(h, /AI 답 측정 \d{4}년 \d+월 \d+일/, f);
+    assert.match(h, /예시 자료로 만든 화면/, f);
+    assert.doesNotMatch(h, /[\u{1F300}-\u{1FAFF}]/u, `이모지 금지 ${f}`);
+    assert.doesNotMatch(h, /GENRANK_API_KEY|response_text/, f);
+  }
+  const sm = await fs.readFile('tmp-test-site/sitemap.xml', 'utf8');
+  assert.match(sm, /eomma-eomji\/measure\//);
+  assert.match(sm, /eomma-eomji\/q\//);
+  assert.doesNotMatch(sm, /\/r\//);
+  assert.match(await fs.readFile('tmp-test-site/robots.txt', 'utf8'), /Sitemap: https:\/\/coo001\.github\.io\/eomma-eomji\/sitemap\.xml/);
+  assert.ok(await fs.stat('tmp-test-site/404.html'));
+  await fs.rm('tmp-test-site', { recursive: true, force: true });
+});
+test('질문·폰 쪽은 GenRank.com 해당 페이지로 이어진다', async () => {
+  await build({ sample: true });
+  const q = await fs.readFile('tmp-test-site/q/sample-hyodo/index.html', 'utf8');
+  assert.match(q, /href="https:\/\/www\.genrank\.com\/ko-kr\/q\/sample-hyodo"/);
+  const phones = await fs.readdir('tmp-test-site/phones');
+  assert.ok(phones.length > 0);
+  const p = await fs.readFile(`tmp-test-site/phones/${phones[0]}/index.html`, 'utf8');
+  assert.match(p, /href="https:\/\/www\.genrank\.com\/ko-kr\/e\//);
+  await fs.rm('tmp-test-site', { recursive: true, force: true });
+});
