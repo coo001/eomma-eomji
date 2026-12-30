@@ -180,3 +180,58 @@ footer a { color: var(--cream); }
   body { background: #fff; color: #000; }
   .top nav, .btn-row, footer { display: none; }
 }
+
+/* 첫 화면 놀이판 (휴대폰 먼저) */
+.play { margin: 6px 0 22px; }
+.play-who { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.play-who button, .seg button, .play-phones a { font: inherit; font-size: 14px; color: var(--cream); background: transparent; border: 1.5px solid var(--line-strong); border-radius: 999px; padding: 6px 12px; cursor: pointer; text-decoration: none; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; }
+.play-who button[aria-pressed="true"], .seg button[aria-pressed="true"], .play-phones a[aria-pressed="true"] { border-color: var(--orange); background: rgba(255,122,26,.16); color: var(--cream); font-weight: 700; }
+.play-grid { display: grid; grid-template-columns: minmax(0, 44%) minmax(0, 1fr); gap: 16px; align-items: start; }
+.play-fig { position: relative; }
+.play-fig svg { width: 100%; height: auto; display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.play-hint { margin: 6px 0 0; color: var(--cream-dim); text-align: center; }
+.play-read .pct { font-size: clamp(48px, 15vw, 76px); font-weight: 850; color: var(--orange); line-height: 1; letter-spacing: -.03em; margin: 2px 0 8px; }
+.play-read .pct small { display: block; font-size: 14px; color: var(--cream-dim); font-weight: 600; letter-spacing: 0; margin-top: 4px; }
+.play-name { font-weight: 800; margin: 0; font-size: 17px; }
+.tag-guess, .tag-measured { display: inline-block; font-size: 12px; line-height: 1.4; padding: 3px 8px; border-radius: 4px; margin: 0 0 8px; border: 1px dashed var(--cream-dim); color: var(--cream-dim); }
+.tag-guess.measured, .tag-measured { border: 1px solid var(--orange); color: var(--orange); font-weight: 700; }
+.seg { display: inline-flex; gap: 6px; margin-top: 4px; }
+.play-phones { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 6px; }
+.play-phones a span { font-family: var(--mono); font-size: 12px; color: var(--cream-dim); }
+.qlinks { list-style: none; padding: 0; margin: 8px 0; border-top: 1px solid var(--line-strong); }
+.qlinks li { padding: 10px 0; border-bottom: 1px solid var(--line-strong); }
+.new { font-size: 12px; color: var(--ink); background: var(--orange); border-radius: 3px; padding: 1px 5px; white-space: nowrap; }
+
+/* 결과: 두 사람, 카드, 체크, 비교 */
+.who-pcts { display: flex; gap: 24px; flex-wrap: wrap; margin: 6px 0; }
+.who-pcts > div { font-size: 14px; color: var(--cream-dim); }
+.sw { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 2px; }
+.sw-a { background: var(--orange); }
+.sw-b { border: 2px dashed var(--cream); }
+.pct-b { color: var(--cream) !important; }
+.card-preview { display: block; width: min(100%, 320px); border-radius: 8px; margin: 8px 0 18px; border: 1px solid var(--line-strong); }
+.checks { list-style: none; padding: 0; margin: 8px 0; }
+.checks li { border-bottom: 1px dashed rgba(27,36,31,.25); }
+.checks label { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; cursor: pointer; font-size: 16px; }
+.checks input { width: 22px; height: 22px; accent-color: var(--orange-ink); flex: none; margin-top: 2px; }
+.checks input:checked + * , .checks label:has(input:checked) { color: var(--ink-dim); text-decoration: line-through; }
+details { border-top: 1px dashed rgba(27,36,31,.25); padding: 8px 0; }
+summary { cursor: pointer; padding: 4px 0; }
+details ol { margin: 6px 0 4px; padding-left: 22px; font-size: 15px; }
+.cmp-pick { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.cmp-pick select { font: inherit; font-size: 15px; padding: 6px 8px; border-radius: 6px; border: 1.5px solid var(--ink-dim); background: #fff; color: var(--ink); max-width: 100%; }
+.cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.cmp-col svg { width: 100%; max-width: 150px; height: auto; display: block; }
+.cmp-col svg rect, .cmp-col svg line { stroke: var(--ink); }
+.cmp-col .pct { font-size: 30px; font-weight: 850; color: var(--orange-ink); line-height: 1.1; }
+.cmp-col svg path { stroke: var(--orange-ink); }
+
+@media (min-width: 900px) {
+  .play-grid { grid-template-columns: 220px 1fr; gap: 40px; align-items: center; }
+  .play-read .pct { font-size: 88px; }
+}
+@media (max-width: 360px) {
+  .play-grid { gap: 10px; }
+  .play-who button, .seg button, .play-phones a { font-size: 13px; padding: 5px 10px; }
+}
+.play-who:not(:has(button + button)) { display: none; }
