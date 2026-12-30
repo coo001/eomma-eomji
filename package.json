@@ -11,7 +11,7 @@
     "build": "node tools/build.mjs",
     "build:sample": "SITE_OUT=site node tools/build.mjs --sample",
     "serve": "node tools/serve.mjs",
-    "test": "node --test tests/",
+    "test": "node --test tests/*.test.mjs",
     "og": "node tools/make-og.mjs",
     "check": "node tools/check-pages.mjs && node tools/e2e-measure.mjs"
   }
