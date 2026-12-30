@@ -1,0 +1,27 @@
+{
+ "route": "/runs?language=ko&weeks=12",
+ "saved_at": "2026-12-30T00:00:00Z",
+ "sample": true,
+ "body": {
+  "runs": [
+   {
+    "week_start": "2026-12-27",
+    "scope": "national",
+    "status": "completed",
+    "completed_at": "2026-12-27T20:00:00Z"
+   },
+   {
+    "week_start": "2026-12-20",
+    "scope": "national",
+    "status": "completed",
+    "completed_at": "2026-12-20T20:00:00Z"
+   },
+   {
+    "week_start": "2026-12-13",
+    "scope": "national",
+    "status": "completed",
+    "completed_at": "2026-12-13T20:00:00Z"
+   }
+  ]
+ }
+}

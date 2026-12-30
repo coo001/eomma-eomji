@@ -1,0 +1,32 @@
+{
+ "route": "/categories/products-electronics-phones/questions?language=ko&limit=100",
+ "saved_at": "2026-12-30T00:00:00Z",
+ "sample": true,
+ "body": {
+  "category": {
+   "key": "products-electronics-phones",
+   "name_ko": "스마트폰 및 태블릿"
+  },
+  "questions": [
+   {
+    "slug": "sample-hyodo",
+    "text": "부모님 쓰시기 좋은 효도폰 추천해 줘",
+    "intent": "best",
+    "status": "active"
+   },
+   {
+    "slug": "sample-best",
+    "text": "현재 가장 좋은 스마트폰은?",
+    "intent": "best",
+    "status": "active"
+   },
+   {
+    "slug": "sample-tablet",
+    "text": "가성비 좋은 태블릿 추천해 줘",
+    "intent": "best",
+    "status": "active"
+   }
+  ],
+  "total": 3
+ }
+}

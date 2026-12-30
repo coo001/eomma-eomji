@@ -1,0 +1,161 @@
+{
+ "route": "/questions/sample-best/results?language=ko&week=2026-12-13",
+ "saved_at": "2026-12-30T00:00:00Z",
+ "sample": true,
+ "body": {
+  "question": {
+   "id": "id-sample-best",
+   "slug": "sample-best",
+   "text": "현재 가장 좋은 스마트폰은?",
+   "status": "active",
+   "intent": "best",
+   "categories": [
+    "products-electronics-phones"
+   ]
+  },
+  "week_start": "2026-12-13",
+  "methodology_version": "sample-1",
+  "models": [
+   {
+    "model_id": "sample/model-a",
+    "name": "예시 AI 가",
+    "provider": "sample",
+    "weight": 0.5,
+    "web_search": true,
+    "collection": "api"
+   },
+   {
+    "model_id": "sample/model-b",
+    "name": "예시 AI 나",
+    "provider": "sample",
+    "weight": 0.5,
+    "web_search": false,
+    "collection": "serp"
+   }
+  ],
+  "responses": [
+   {
+    "model_id": "sample/model-a",
+    "measured_at": "2026-12-13T03:00:00Z",
+    "week_start": "2026-12-13",
+    "route": "direct",
+    "response_text": "[예시 답변] 화면이 넓고 배터리가 큰 모델을 고르세요. 무게는 196g 정도입니다.",
+    "entities": [
+     {
+      "id": "e-s26u",
+      "slug": "삼성-갤럭시-s26-울트라",
+      "name": "삼성 갤럭시 S26 울트라",
+      "rank": 1,
+      "role": "answer"
+     },
+     {
+      "id": "e-ip18pm",
+      "slug": "애플-아이폰-18-프로-맥스",
+      "name": "애플 아이폰 18 프로 맥스",
+      "rank": 2,
+      "role": "answer"
+     }
+    ],
+    "citations": [],
+    "status": "ok"
+   },
+   {
+    "model_id": "sample/model-b",
+    "measured_at": "2026-12-13T03:00:00Z",
+    "week_start": "2026-12-13",
+    "route": "direct",
+    "response_text": "[예시 답변] 부모님께는 6.7인치 대화면 모델이 글씨가 잘 보여 좋습니다. 간편모드를 켜 주세요.",
+    "entities": [
+     {
+      "id": "e-s26u",
+      "slug": "삼성-갤럭시-s26-울트라",
+      "name": "삼성 갤럭시 S26 울트라",
+      "rank": 1,
+      "role": "answer"
+     },
+     {
+      "id": "e-ip18pm",
+      "slug": "애플-아이폰-18-프로-맥스",
+      "name": "애플 아이폰 18 프로 맥스",
+      "rank": 2,
+      "role": "answer"
+     },
+     {
+      "id": "e-a37",
+      "slug": "삼성-갤럭시-a37",
+      "name": "삼성 갤럭시 A37",
+      "rank": 3,
+      "role": "answer"
+     }
+    ],
+    "citations": [],
+    "status": "failed"
+   }
+  ],
+  "cells_4w": {
+   "from_week": "2026-12-13",
+   "to_week": "2026-12-27",
+   "cells": [
+    {
+     "model_id": "sample/model-a",
+     "entity_id": "e-s26u",
+     "trials": 3,
+     "mentions": 2,
+     "mean_rank": 1.5
+    },
+    {
+     "model_id": "sample/model-b",
+     "entity_id": "e-s26u",
+     "trials": 3,
+     "mentions": 2,
+     "mean_rank": 1.5
+    },
+    {
+     "model_id": "sample/model-a",
+     "entity_id": "e-ip18pm",
+     "trials": 3,
+     "mentions": 2,
+     "mean_rank": 1.5
+    },
+    {
+     "model_id": "sample/model-b",
+     "entity_id": "e-ip18pm",
+     "trials": 3,
+     "mentions": 2,
+     "mean_rank": 1.5
+    },
+    {
+     "model_id": "sample/model-a",
+     "entity_id": "e-a37",
+     "trials": 3,
+     "mentions": 2,
+     "mean_rank": 1.5
+    },
+    {
+     "model_id": "sample/model-b",
+     "entity_id": "e-a37",
+     "trials": 3,
+     "mentions": 2,
+     "mean_rank": 1.5
+    }
+   ]
+  },
+  "entities": [
+   {
+    "id": "e-s26u",
+    "slug": "삼성-갤럭시-s26-울트라",
+    "name": "삼성 갤럭시 S26 울트라"
+   },
+   {
+    "id": "e-ip18pm",
+    "slug": "애플-아이폰-18-프로-맥스",
+    "name": "애플 아이폰 18 프로 맥스"
+   },
+   {
+    "id": "e-a37",
+    "slug": "삼성-갤럭시-a37",
+    "name": "삼성 갤럭시 A37"
+   }
+  ]
+ }
+}
