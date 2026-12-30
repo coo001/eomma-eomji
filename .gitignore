@@ -1,0 +1,15 @@
+node_modules/
+data/raw/
+.DS_Store
+*.log
+video/work/
+tmp-test-site/
+# 내부 작업 문서·참고 자료 (공개 저장소에 올리지 않음)
+research/
+ref/
+RUBRIC.md
+CONCEPT.md
+STATE.md
+HANDOFF.md
+SELF-REVIEW.md
+SUBMISSION.md
