@@ -6,7 +6,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deriveDir } from '../src/derive.mjs';
-import { screenSize } from '../src/reach.mjs';
+import { screenSize, coverage, envelopePath } from '../src/reach.mjs';
+import { weeklyDiff, touchSizeSummary, modelStats, isFolderName } from '../src/insights.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ORIGIN = process.env.SITE_ORIGIN || 'https://coo001.github.io';
@@ -131,14 +132,6 @@ function phoneRows(list, { counts = true } = {}) {
   return `<ul class="phones">${list.map(p => `<li><a class="row-main" href="${BASE}phones/${p.id}/"><span class="sil">${silhouette(p)}</span><span><span class="nm">${esc(p.name)}</span><span class="meta">화면 ${p.screen.w}×${p.screen.h}mm · ${p.weight}g${p.kind === 'folder' ? ' · 버튼 폴더폰' : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></span></a>${counts ? `<a class="cnt" href="${esc(p.entUrl)}" title="GenRank.com ‘${esc(p.entName)}’ 페이지"><b>${p.mentions}</b>/${p.trials}<span class="gr">GenRank</span></a>` : ''}</li>`).join('')}</ul>`;
 }
 
-// 예시 그림: 반지름 75mm 부채꼴 (실제 사람 값 아님)
-function exampleSvg(p) {
-  const sc = 1.25, w = p.screen.w, h = p.screen.h, pad = 4, r = 75;
-  const pts = []; for (let a = 0; a <= 90; a += 5) { const x = r * Math.cos(a * Math.PI / 180), y = r * Math.sin(a * Math.PI / 180); pts.push(`${(pad + (w - x) * sc).toFixed(1)},${(pad + (h - y) * sc).toFixed(1)}`); }
-  const ox = (pad + w * sc).toFixed(1), oy = (pad + h * sc).toFixed(1);
-  return `<svg viewBox="0 0 ${(w * sc + pad * 2).toFixed(1)} ${(h * sc + pad * 2).toFixed(1)}" width="${(w * sc + pad * 2).toFixed(0)}" role="img" aria-label="예시 그림: ${esc(p.name)} 화면에 반지름 75mm 부채꼴을 겹친 모양"><defs><clipPath id="exc"><rect x="${pad}" y="${pad}" width="${w * sc}" height="${h * sc}" rx="4"/></clipPath></defs><rect x="${pad}" y="${pad}" width="${w * sc}" height="${h * sc}" rx="4" fill="rgba(27,36,31,.06)" stroke="#1b241f" stroke-width="2"/><rect x="${pad}" y="${pad}" width="${w * sc}" height="${12 * sc}" fill="none" stroke="#4d5a52" stroke-dasharray="2 3"/><path d="M${ox},${oy} L${pts.join(' L')} Z" fill="rgba(255,122,26,.45)" stroke="#ff7a1a" stroke-width="1.5" clip-path="url(#exc)"/></svg>`;
-}
-
 function weekStrip(q) {
   const weeks = Object.entries(q.weeks).sort(([a], [b]) => a.localeCompare(b));
   const max = Math.max(1, ...weeks.map(([, w]) => w.ok));
@@ -175,53 +168,85 @@ export async function build({ sample = process.argv.includes('--sample') } = {})
   const T = hyodo?.totals || { answers: 0, screen: 0, onehand: 0, onehandmode: 0, screenspec: 0 };
   const common = { data: { ...data, client }, sample: data.sample, latest };
 
-  // ----- 첫 화면 -----
-  const ex = hy.list.find(p => p.kind !== 'folder') || matchPhones(specs)('갤럭시 A37') || null;
+  // ----- 첫 화면: 바로 쓰는 놀이판 -----
+  const touchList = hy.list.filter(p => p.kind !== 'folder');
+  const ex = touchList[0] || null;
+  const R0 = 70; // 어림 시작 반지름(mm). 잰 값이 아니라 끌기 시작점으로 둔 값
+  const wd = hyodo ? weeklyDiff(hyodo, data, match) : { added: [], dropped: [], latest: null, prev: null, answers: {} };
+  const ts = hyodo ? touchSizeSummary(hyodo, data, match) : { named: 0, under65: 0 };
+  const folderAns = hyodo ? Object.values(hyodo.weeks).reduce((n, wk) => n + wk.answers.filter(a => a.entity_ids.some(id => isFolderName(data.entities[id]?.name))).length, 0) : 0;
+  client.play = ex ? { phoneId: ex.id, r: R0 } : null;
+  client.weekly = { latest: wd.latest, prev: wd.prev, added: wd.added.map(x => ({ name: x.name, phoneId: x.phoneId })) };
+  let playStatic = '';
+  if (ex) {
+    const env0 = Array(19).fill(R0), c0 = coverage(env0, ex.screen.w, ex.screen.h, 1);
+    const a = 55 * Math.PI / 180;
+    playStatic = `
+<section class="play" id="play" aria-labelledby="play-h">
+<h2 id="play-h" class="visually-hidden">엄지 어림판</h2>
+<div class="play-who" id="play-who" role="group" aria-label="누구 엄지"><button type="button" data-person="guess" aria-pressed="true">어림</button></div>
+<div class="play-grid">
+<div class="play-fig">
+<svg id="play-svg" viewBox="-4 -4 ${ex.screen.w + 8} ${ex.screen.h + 8}" role="img" aria-label="폰 화면 그림. 손가락으로 끌면 엄지 범위가 바뀝니다">
+<defs><clipPath id="play-clip"><rect x="0" y="0" width="${ex.screen.w}" height="${ex.screen.h}" rx="3"/></clipPath></defs>
+<rect id="play-screen" x="0" y="0" width="${ex.screen.w}" height="${ex.screen.h}" rx="3" fill="rgba(243,236,217,.06)" stroke="#f3ecd9" stroke-width="1"/>
+<rect id="play-top" x="0" y="0" width="${ex.screen.w}" height="12" fill="none" stroke="#c9c2ad" stroke-width=".5" stroke-dasharray="1.5 1.5"/>
+<path id="play-reach" d="${envelopePath(env0, { scale: 1, w: ex.screen.w, h: ex.screen.h, hand: 'right' })}" fill="rgba(255,122,26,.45)" stroke="#ff7a1a" stroke-width="1" clip-path="url(#play-clip)"/>
+<circle id="play-handle" cx="${(ex.screen.w - R0 * Math.cos(a)).toFixed(1)}" cy="${(ex.screen.h - R0 * Math.sin(a)).toFixed(1)}" r="5" fill="#ff7a1a" stroke="#1d3a2c" stroke-width="1.5"/>
+</svg>
+<p class="play-hint small">그림 위를 손가락으로 끌어 보세요</p>
+</div>
+<div class="play-read" aria-live="polite">
+<p class="tag-guess" id="play-tag">어림 · 손가락으로 끌어 맞춘 반지름 ${R0}mm (잰 값 아님)</p>
+<p class="play-name" id="play-name">${esc(ex.name)}</p>
+<div class="pct num"><span id="play-pct">${c0.percent}</span>%<small> 화면에 닿음</small></div>
+<p class="small" id="play-say">위로 <b class="num">${c0.topReachMm}mm</b> / 화면 높이 ${ex.screen.h}mm · 맨 위 알림창 띠 <b class="num">${c0.topStrip}%</b> · 반대편 위 모서리 <b class="num">${c0.farTop}%</b></p>
+<label class="small" for="play-r">엄지 반지름</label>
+<input id="play-r" type="range" min="30" max="140" step="1" value="${R0}">
+<div class="seg" role="group" aria-label="쥐는 손"><button type="button" data-hand="left" aria-pressed="false">왼손</button><button type="button" data-hand="right" aria-pressed="true">오른손</button></div>
+</div>
+</div>
+<div class="play-phones" role="group" aria-label="AI가 효도폰으로 꼽은 폰 고르기">${touchList.slice(0, 7).map((p, i) => `<a href="${BASE}phones/${p.id}/" data-phone="${p.id}" aria-pressed="${i === 0}">${esc(p.name.replace(/^갤럭시 /, ''))}<span class="num">${p.mentions}/${p.trials}</span></a>`).join('')}</div>
+<p class="src"><span>폰과 숫자: AI 효도폰 답 ${esc(client.window)} ${ex.trials}번 중 이름이 나온 횟수</span> <span>출처</span> <a href="${esc(hyodo.url)}">GenRank.com ‘${esc(hyodo.text)}’</a> <span>치수: 제조사 공식 사양</span></p>
+<div class="btn-row"><a class="btn" href="${BASE}measure/">정밀하게 재기 · 동전 1개, 1분</a><a class="btn ghost" href="${BASE}measure/?who=%EC%97%84%EB%A7%88" data-send>엄마께 재기 링크 보내기</a></div>
+</section>`;
+  }
+  const chip = x => `${x.phoneId ? `<a href="${BASE}phones/${x.phoneId}/">${esc(x.name)}</a>` : `<a href="${esc(x.url)}">${esc(x.name)}</a>`}${x.folder ? ' <span class="dim">폴더</span>' : ''}`;
   add('', layout({
     ...common, route: '', og: 'home', page: 'home', nav: 'home',
     title: '엄마 엄지: AI가 권한 효도폰, 엄마 엄지는 어디까지 닿을까',
-    desc: `AI 6종은 효도폰 답 ${T.answers}개 중 ${T.screen}개에서 큰 화면을 장점으로 꼽았습니다. 설 전에 엄마 엄지가 닿는 범위를 휴대폰 화면으로 재고, AI가 꼽은 폰 화면 위에 겹쳐 봅니다.`,
+    desc: `AI가 효도폰으로 꼽은 폰 화면 위를 손가락으로 끌어 엄지가 닿는 범위를 바로 어림하고, 500원 동전으로 정밀하게 재 가족끼리 겹쳐 봅니다. AI 효도폰 답 ${T.answers}개 중 ${T.screen}개가 큰 화면을 칭찬했습니다(출처 GenRank.com).`,
     jsonld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: '엄마 엄지', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Web', inLanguage: 'ko', url: ORIGIN + BASE, description: '부모님 효도폰을 고르기 전에 엄지가 닿는 범위를 재고 AI가 꼽은 폰 화면에 겹쳐 보는 도구' },
     body: `
 <p class="dday" data-dday>설 연휴 2027년 2월 6일(토)~9일(화)</p>
-<h1>AI는 부모님 폰으로 <em>큰 화면</em>을 권했습니다. 엄마 엄지는 어디까지 닿을까요?</h1>
-<p class="lead">‘${esc(hyodo?.text || '')}’라고 물으면 AI는 거의 늘 큰 화면을 장점으로 꼽습니다. 그런데 한 손으로 쥐고 엄지로 누르면 큰 화면 위쪽은 멀어집니다. 지금 쥔 휴대폰 화면으로 엄지가 닿는 범위를 1분 동안 재고, AI가 꼽은 폰 화면 위에 겹쳐 보세요.</p>
-<div class="btn-row"><a class="btn" href="${BASE}measure/">엄지 재기 (1분)</a><a class="btn ghost" href="${BASE}measure/?who=%EC%97%84%EB%A7%88" data-send>엄마께 보낼 링크</a></div>
-<div id="saved"></div>
+<h1>AI가 권한 큰 화면, <em>엄마 엄지</em>는 어디까지 닿을까</h1>
+${playStatic}
+
+<section class="slip" aria-labelledby="h-week">
+<h2 id="h-week">이번 주 AI 효도폰 답에서 바뀐 것</h2>
+<p class="src"><span>${esc(kDate(wd.latest))} 시작 주 답 ${wd.answers.latest || 0}개를 ${esc(short(wd.prev))} 시작 주 답 ${wd.answers.prev || 0}개와 견줌</span> <span>출처</span> <a href="${esc(hyodo?.url || '')}">GenRank.com 질문 페이지</a></p>
+<p><b>새로 이름이 나온 폰</b> ${wd.added.length ? wd.added.slice(0, 10).map(chip).join(', ') : '없음'}</p>
+<p><b>이번 주에 빠진 폰</b> ${wd.dropped.length ? wd.dropped.slice(0, 8).map(chip).join(', ') : '없음'}</p>
+<h3>우리 가족 엄지로 보면</h3>
+<div id="family"><p class="small dim">엄마·아빠·내 엄지를 한 번 재 두면, 매주 AI가 새로 꼽은 폰에 닿는 비율이 여기서 바로 계산됩니다. 측정값은 이 기기에만 저장됩니다.</p></div>
+</section>
+
 <section class="slip ruler" aria-labelledby="h-gap">
-<h2 id="h-gap" class="visually-hidden">AI 답에서 찾은 빈칸</h2>
-<div class="big-number num">${T.screen}<small> / ${T.answers}개 답</small></div>
-<p>AI 6종이 ${hyodo?.weeks_count || 0}주 동안 낸 효도폰 답 가운데 <b>${T.screen}개</b>가 ‘큰 화면’, ‘대화면’, ‘화면이 크다’를 장점으로 적었습니다. 한 손으로 쥐는 얘기는 <b>${T.onehand}개</b>, 폰에 이미 들어 있는 한 손 조작 모드나 화면 상단 간편 접근을 알려 준 답은 <b>${T.onehandmode}개</b>였습니다.</p>
-<div class="bar-pair"><span>큰 화면</span><span class="bar"><i style="width:${pct(T.screen, T.answers)}%"></i></span><span class="num">${pct(T.screen, T.answers)}%</span>
-<span>한 손 얘기</span><span class="bar o"><i style="width:${pct(T.onehand, T.answers)}%"></i></span><span class="num">${pct(T.onehand, T.answers)}%</span>
-<span>한 손 모드</span><span class="bar o"><i style="width:${pct(T.onehandmode, T.answers)}%"></i></span><span class="num">${pct(T.onehandmode, T.answers)}%</span></div>
+<h2 id="h-gap">AI 답에서 찾은 것</h2>
+<div class="big-number num">${ts.under65}<small> / ${ts.named}번</small></div>
+<p>9주 동안 AI 효도폰 답에서 이름이 나온 터치폰(제조사 치수를 확인한 모델만) <b>${ts.named}번 가운데 6.5형보다 작은 화면은 ${ts.under65}번</b>이었습니다. 작은 쪽으로는 폴더폰이 꼽혔고, 답 ${T.answers}개 중 <b>${folderAns}개</b>가 폴더폰을 함께 꼽았습니다. 큰 화면 칭찬은 ${T.screen}개, 한 손 조작 모드 안내는 ${T.onehandmode}개였습니다.</p>
 ${hyodo ? srcLine(hyodo) : ''}
-<p class="small"><a href="${BASE}finding/">다른 질문에서는 어땠는지, 손 크기는 얼마나 다른지</a></p>
+<p class="small"><a href="${BASE}finding/">다른 질문에서는 작은 화면도 나왔는지, AI마다 어땠는지</a></p>
 </section>
 
 <h2>AI가 효도폰으로 이름을 꼽은 폰</h2>
-<p class="dim small">최근 4주(${esc(client.window)}) AI 답 24번 가운데 이름이 나온 횟수입니다. 제조사 치수를 확인한 폰만 실제 비율 실루엣으로 그렸습니다.</p>
-${hy.list.length ? phoneRows(hy.list) : '<div class="state">이번 주 자료에는 치수를 확인한 폰이 없습니다. <a href="' + BASE + 'method/">방법</a>을 보세요.</div>'}
+<p class="dim small">최근 4주(${esc(client.window)}) AI 답 ${hy.list[0]?.trials ?? 0}번 가운데 이름이 나온 횟수. 숫자를 누르면 GenRank.com의 그 폰 페이지로 갑니다.</p>
+${hy.list.length ? phoneRows(hy.list) : '<div class="state">이번 주 자료에는 치수를 확인한 폰이 없습니다(tools/build.mjs). <a href="' + BASE + 'method/">방법</a>을 보세요.</div>'}
 ${hy.others.length ? `<p class="small dim">치수를 아직 못 옮긴 폰: ${hy.others.slice(0, 8).map(o => `<a href="${esc(o.url)}">${esc(o.name)}</a> ${o.mentions}/${o.trials}`).join(', ')}</p>` : ''}
-${hyodo ? srcLine(hyodo, false) : ''}
 
-<h2>이렇게 잽니다</h2>
-<div class="slip">
-${ex ? `<div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap">${exampleSvg(ex)}<p class="small dim" style="flex:1;min-width:160px">그림 예시: ${esc(ex.name)} 화면(${ex.screen.w}×${ex.screen.h}mm)에 오른손 엄지가 아래 모서리에서 75mm까지 닿는다고 가정해 그린 모양입니다. 실제 사람을 잰 값이 아닙니다.</p></div>` : ''}
-<ol class="steps">
-<li>500원 동전을 화면에 대고, 원 크기를 동전에 맞춥니다. 이 화면의 1mm가 몇 픽셀인지 알게 됩니다.</li>
-<li>평소처럼 한 손으로 쥐고, 엄지로 닿는 데까지 화면을 세 번 쓸어 줍니다.</li>
-<li>AI가 꼽은 폰 화면 위에 그 범위를 겹쳐 보고, 실제 크기로도 대 봅니다.</li>
-</ol>
-<p class="small dim">엄지가 닿는 범위는 사람마다, 쥐는 자세마다 다릅니다. 결과는 ‘이 자세에서 여기까지 닿았다’는 기록이고, 화면 맞춤과 쥐는 위치에 따라 ±5mm 정도 오차가 있습니다.</p>
-</div>
-
-<h2>가게에서 해 볼 것</h2>
-<ol class="steps">
-<li>폰을 한 손으로 쥐고 엄지로 맨 위를 쓸어내려 알림창을 열어 보기</li>
-<li>갤럭시는 한 손 조작 모드, 아이폰은 화면 상단 간편 접근을 켜고 써 보기 (<a href="${BASE}finding/#reach-tools">켜는 곳</a>)</li>
-<li>쥔 채로 반대편 위 모서리의 ‘뒤로’ 자리를 눌러 보기</li>
-</ol>
+<h2>질문마다 다시 읽은 AI 답</h2>
+<ul class="qlinks">${phoneQs.map(q => `<li><a href="${BASE}q/${q.slug}/">‘${esc(q.text)}’</a> <span class="dim small">답 ${q.totals.answers}개 · 큰 화면 칭찬 ${pct(q.totals.screen, q.totals.answers)}%</span> <a class="small" href="${esc(q.url)}">GenRank.com</a></li>`).join('')}</ul>
+<p class="src"><span>분류</span> <a href="${esc(data.category?.url || '')}">GenRank.com ‘${esc(data.category?.name || '')}’</a> <span>${esc(kDate(latest))} 시작 주까지</span></p>
 `,
   }));
 
@@ -279,13 +304,38 @@ ${ex ? `<div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap">$
     body: `
 <div id="result"><p class="dim">결과를 그리는 중입니다</p><div class="skeleton"></div><div class="skeleton"></div>
 <noscript><div class="state err">결과 그림은 자바스크립트가 켜져 있어야 그려집니다. <a href="${BASE}measure/">재기</a></div></noscript></div>
-<div class="btn-row"><button class="btn" type="button" id="share">이 결과 링크 보내기</button><a class="btn ghost" href="${BASE}measure/">다시 재기</a></div>
-<h2>가게에서 해 볼 것</h2>
-<ol class="steps">
-<li>주황 범위가 맨 위 점선 띠까지 안 닿은 폰은, 매장에서 쥔 채로 알림창을 내려 보세요.</li>
-<li>갤럭시 한 손 조작 모드, 아이폰 화면 상단 간편 접근을 켜면 화면 위쪽이 엄지 쪽으로 내려옵니다. AI 효도폰 답 ${T.answers}개 중 이 기능을 말한 답은 ${T.onehandmode}개였습니다. <a href="${BASE}finding/#reach-tools">켜는 곳</a></li>
-<li>설에 만나면 엄마 손으로 한 번 더 재 보세요. 링크는 이 기기에 저장됩니다.</li>
-</ol>
+<section class="after-result" aria-label="결과 보내기">
+<div class="btn-row"><button class="btn" type="button" id="card-btn">가족에게 그림 보내기</button><button class="btn ghost" type="button" id="share">결과 링크 보내기</button><a class="btn ghost" href="${BASE}measure/">다시 재기</a></div>
+<p class="small dim">그림은 이 기기 안에서 만들어 공유 창(카카오톡, 문자 등)으로 넘깁니다. 공유 창이 없는 기기에서는 PNG로 내려받습니다.</p>
+<img id="card-preview" class="card-preview" alt="가족에게 보낼 그림 미리보기" hidden>
+</section>
+<section class="slip after-result" aria-labelledby="h-checks">
+<h2 id="h-checks">매장 체크 목록 <span class="small num" id="checks-n"></span></h2>
+<ul class="checks" id="checks">
+<li><label><input type="checkbox" id="ck-notice"> 한 손으로 쥐고 엄지로 맨 위를 쓸어내려 알림창 열어 보기</label></li>
+<li><label><input type="checkbox" id="ck-back"> 쥔 채로 반대편 위 모서리(‘뒤로’ 자리) 눌러 보기</label></li>
+<li><label><input type="checkbox" id="ck-galaxy"> 갤럭시: 한 손 조작 모드 켜고 화면 위쪽 내려 보기</label></li>
+<li><label><input type="checkbox" id="ck-iphone"> 아이폰: 화면 상단 간편 접근 켜고 써 보기</label></li>
+<li><label><input type="checkbox" id="ck-weight"> 오래 들고 있어 보기 (무게는 폰마다 치수 페이지에)</label></li>
+<li><label><input type="checkbox" id="ck-again"> 설에 만나면 엄마 손으로 다시 재기</label></li>
+</ul>
+<p class="small dim">체크는 이 기기에 저장되어 매장에서 다시 열어도 남아 있습니다. AI 효도폰 답 ${T.answers}개 중 한 손 조작 모드를 말한 답은 ${T.onehandmode}개였습니다.</p>
+</section>
+<section class="slip after-result" id="onehand" aria-labelledby="h-onehand">
+<h2 id="h-onehand">한 손 기능 켜는 단계</h2>
+<details open><summary><b>갤럭시: 한 손 조작 모드</b></summary>
+<ol><li>설정 앱을 엽니다. (못 찾으면 설정 검색에 ‘한 손’)</li><li>유용한 기능을 누릅니다.</li><li>한 손 조작 모드를 켭니다.</li><li>‘제스처’(화면 아래 가운데를 쓸어내림) 또는 ‘버튼’(홈 버튼 두 번)을 고릅니다.</li><li>작아진 화면 바깥 빈 곳을 누르면 원래대로 돌아옵니다.</li></ol>
+<p class="src"><span>출처</span> <a href="https://www.samsung.com/uk/support/mobile-devices/how-to-use-one-handed-mode-and-one-hand-operation-plus">Samsung 고객지원 (영문 메뉴: Settings › Advanced features › One-handed mode)</a></p></details>
+<details><summary><b>아이폰: 화면 상단 간편 접근</b></summary>
+<ol><li>설정 › 손쉬운 사용 › 터치로 갑니다.</li><li>화면 상단 간편 접근을 켭니다.</li><li>Face ID 아이폰은 화면 아래 가장자리를 쓸어내리면 위쪽이 내려옵니다.</li><li>화면 위쪽을 누르면 돌아옵니다.</li></ol>
+<p class="src"><span>출처</span> <a href="https://support.apple.com/ko-kr/guide/iphone/iph145eba8e9/ios">Apple 지원</a></p></details>
+</section>
+<section class="slip after-result" aria-labelledby="h-cmp">
+<h2 id="h-cmp">두 폰 나란히</h2>
+<div class="cmp-pick"><label class="small">왼쪽 <select id="cmp1"></select></label><label class="small">오른쪽 <select id="cmp2"></select></label></div>
+<div class="cmp" id="cmp-out"></div>
+<p class="src"><span>출처</span> <a href="${esc(hyodo?.url || '')}">GenRank.com ‘${esc(hyodo?.text || '')}’</a> <span>${esc(client.window)}</span></p>
+</section>
 `,
   }));
 
@@ -344,7 +394,7 @@ ${ex ? `<div style="display:flex;gap:16px;align-items:flex-end;flex-wrap:wrap">$
 <p class="lead">AI 6종이 ${q.weeks_count}주 동안 낸 답 <b>${t.answers}개</b> 가운데 <b>${t.screen}개</b>가 큰 화면을 칭찬했고, 한 손으로 쥐는 얘기를 한 답은 <b>${t.onehand}개</b>, 한 손 조작 모드를 알려 준 답은 <b>${t.onehandmode}개</b>였습니다.</p>
 <section class="slip">${weekStrip(q)}${srcLine(q)}</section>
 <h2>이 질문에서 이름이 나온 폰</h2>
-<p class="dim small">최근 4주(${short(q.cells_window?.from)}~${short(q.cells_window?.to)} 시작 주) AI 답 24번 가운데 이름이 나온 횟수. 치수를 확인한 폰만 눌러서 엄지 범위를 겹쳐 볼 수 있습니다.</p>
+<p class="dim small">최근 4주(${short(q.cells_window?.from)}~${short(q.cells_window?.to)} 시작 주) AI 답 ${hy.list[0]?.trials ?? 0}번 가운데 이름이 나온 횟수. 치수를 확인한 폰만 눌러서 엄지 범위를 겹쳐 볼 수 있습니다.</p>
 ${list.length ? phoneRows(list) : '<div class="state">이 질문에서는 치수를 확인한 폰 이름이 나오지 않았습니다.</div>'}
 ${others.length ? `<p class="small dim">그 밖에 나온 이름: ${others.slice(0, 10).map(o => `<a href="${esc(o.url)}">${esc(o.name)}</a> ${o.mentions}/${o.trials}`).join(', ')}</p>` : ''}
 <div class="slip"><h3>화면을 칭찬한 구절 (최근 것부터)</h3>${quoteBlock(qq, 4)}<p class="src"><span>출처</span> <a href="${esc(q.url)}">GenRank.com 질문 페이지</a></p></div>
@@ -367,6 +417,19 @@ ${others.length ? `<p class="small dim">그 밖에 나온 이름: ${others.slice
 <div class="table-scroll"><table><thead><tr><th>질문</th><th>답</th><th>큰 화면 칭찬</th><th>한 손 얘기</th><th>한 손 모드</th></tr></thead><tbody>${rows}</tbody></table></div>
 <p class="src"><span>출처</span> <a href="${esc(data.category?.url || 'https://www.genrank.com/ko-kr')}">GenRank.com ‘${esc(data.category?.name || '휴대폰')}’ 질문</a> <span>${esc(short(hyodo?.first_week))}~${esc(short(latest))} 시작 주</span></p>
 <p class="small">효도폰 질문에서 큰 화면 칭찬은 ${pct(T.screen, T.answers)}%로 다섯 질문 중 높은 편이고, 화면 크기 숫자(6.5인치 같은)를 적은 답도 ${T.screenspec}개였습니다. 한 손 얘기 ${T.onehand}개는 대부분 ‘폴더폰이 한 손에 쏙 들어온다’, ‘손이 작으면 매장에서 쥐어 보라’는 내용이었습니다. 판정은 낱말 규칙으로 했고, 규칙은 <a href="${BASE}method/">방법</a>에 있습니다.</p>
+</section>
+
+<section class="slip" id="small"><h2>효도폰 답에는 작은 터치폰이 없었습니다</h2>
+<p class="small">AI 답에서 이름이 나온 폰 가운데 제조사 치수를 확인한 ${specs.phones.length}개 모델만 셌습니다. 확인 못 한 이름은 빼서, 횟수는 실제보다 적습니다.</p>
+<div class="table-scroll"><table><thead><tr><th>질문</th><th>터치폰 이름</th><th>가장 작은 화면</th><th>6.5형 미만</th></tr></thead><tbody>${phoneQs.map(q => { const t = touchSizeSummary(q, data, match); return `<tr><td><a href="${BASE}q/${q.slug}/">${esc(q.text)}</a></td><td class="num">${t.named}번</td><td class="num">${t.minDiag ?? '-'}형</td><td class="num">${t.under65}번</td></tr>`; }).join('')}</tbody></table></div>
+<p class="src"><span>출처</span> <a href="${esc(data.category?.url || '')}">GenRank.com ‘${esc(data.category?.name || '')}’ 질문</a> <span>${esc(short(hyodo?.first_week))}~${esc(short(latest))} 시작 주, 9주</span></p>
+<p class="small">카메라·최고 성능·폴더블 질문에서는 아이폰 18 프로(6.3형)와 Z 폴드8(접었을 때 바깥 화면 5.5형)이 이름에 올랐지만, 효도폰과 가성비 질문에서는 6.5형 미만이 한 번도 없었습니다. 효도폰 답에서 작은 쪽으로는 폴더폰이 꼽혔고, 답 ${T.answers}개 중 ${hyodo ? Object.values(hyodo.weeks).reduce((n, wk) => n + wk.answers.filter(a => a.entity_ids.some(id => isFolderName(data.entities[id]?.name))).length, 0) : 0}개가 폴더폰을 함께 꼽았습니다.</p>
+<h3>AI가 가장 많이 꼽은 폰, 맨 위까지 엄지가 가야 하는 거리</h3>
+<div class="table-scroll"><table><thead><tr><th>폰 (최근 4주 꼽힌 횟수)</th><th>쥔 쪽 맨 위 띠까지</th><th>반대편 위 모서리까지</th></tr></thead><tbody>${touchList.slice(0, 5).map(p => `<tr><td><a href="${BASE}phones/${p.id}/">${esc(p.name)}</a> <a class="small" href="${esc(p.entUrl)}">${p.mentions}/${p.trials}</a></td><td class="num">${(p.screen.h - 12).toFixed(0)}mm</td><td class="num">${Math.hypot(p.screen.w, p.screen.h).toFixed(0)}mm</td></tr>`).join('')}</tbody></table></div>
+<p class="small dim">화면 아래 쥔 쪽 모서리에서 잰 직선거리입니다(제조사 화면 대각선·비율로 계산한 화면 크기). 엄지가 이만큼 뻗어야 닿는다는 뜻이고, 실제로 닿는지는 사람마다 재 봐야 압니다. 손 길이(사이즈코리아 60~64세 여성 가운데값 ${hand.groups?.f60?.p50 ?? 171}mm)는 손목에서 가운뎃손가락 끝까지 길이라 엄지 반지름과 바로 견줄 수 없습니다.</p>
+<h3>AI마다 (효도폰 질문, 9주)</h3>
+<div class="table-scroll"><table><thead><tr><th>AI</th><th>답</th><th>폴더폰도 꼽은 답</th><th>터치폰 화면</th></tr></thead><tbody>${(hyodo ? modelStats(hyodo, data, match) : []).map(m => `<tr><td>${esc(modelName(m.model_id))}</td><td class="num">${m.answers}</td><td class="num">${m.withFolder}</td><td class="num">${m.minDiag == null ? '-' : m.minDiag === m.maxDiag ? `${m.minDiag}형` : `${m.minDiag}~${m.maxDiag}형`}</td></tr>`).join('')}</tbody></table></div>
+<p class="small dim">주마다 측정에 들어간 AI가 달라 답 수가 2~9개로 다릅니다. 답 수가 적은 AI는 비율로 읽지 마세요. 순위를 매기려는 표가 아닙니다.</p>
 </section>
 
 <section class="slip"><h2>손 길이는 같은 나이대에서도 많이 다릅니다</h2>
