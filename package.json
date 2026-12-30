@@ -1,0 +1,18 @@
+{
+  "name": "eomma-eomji",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "AI가 권한 효도폰 화면에 엄마 엄지가 닿는 범위를 겹쳐 보는 정적 사이트 (출처: GenRank.com)",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "collect": "node tools/collect.mjs --mode=backfill",
+    "derive": "node tools/derive-cli.mjs",
+    "build": "node tools/build.mjs",
+    "build:sample": "SITE_OUT=site node tools/build.mjs --sample",
+    "serve": "node tools/serve.mjs",
+    "test": "node --test tests/",
+    "og": "node tools/make-og.mjs",
+    "check": "node tools/check-pages.mjs && node tools/e2e-measure.mjs"
+  }
+}
