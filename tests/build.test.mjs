@@ -43,3 +43,17 @@ test('질문·폰 쪽은 GenRank.com 해당 페이지로 이어진다', async ()
   assert.match(p, /href="https:\/\/www\.genrank\.com\/ko-kr\/e\//);
   await fs.rm('tmp-test-site', { recursive: true, force: true });
 });
+
+test('첫 HTML에 쓰는 화면(놀이판)·이번 주 변화·질문 주소·GenRank 링크가 있음', async () => {
+  await build({ sample: true });
+  const h = await fs.readFile('tmp-test-site/index.html', 'utf8');
+  assert.match(h, /id="play-svg"/);
+  assert.match(h, /id="play-reach" d="M/);
+  assert.match(h, /어림/);
+  assert.match(h, /이번 주 AI 효도폰 답에서 바뀐 것/);
+  assert.match(h, /href="\/eomma-eomji\/q\/[^"]+\/"/);
+  assert.match(h, /href="https:\/\/www\.genrank\.com\/ko-kr\/q\//);
+  const r = await fs.readFile('tmp-test-site/r/index.html', 'utf8');
+  for (const id of ['card-btn', 'checks', 'onehand', 'cmp1', 'cmp2']) assert.match(r, new RegExp(`id="${id}"`), id);
+  await fs.rm('tmp-test-site', { recursive: true, force: true });
+});
