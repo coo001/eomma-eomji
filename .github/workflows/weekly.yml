@@ -1,0 +1,50 @@
+# 매주 GenRank.com 새 측정을 읽어 사이트를 다시 만들고 GitHub Pages에 올린다.
+# 저장소 Settings > Secrets > Actions 에 GENRANK_API_KEY 를 넣어 두어야 한다.
+name: weekly-update
+on:
+  schedule:
+    - cron: '0 0 * * 2'   # 매주 화요일 09:00 KST
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 지난 원본 캐시 (공개 저장소에 올리지 않는 data/raw)
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: genrank-raw-${{ github.run_id }}
+          restore-keys: genrank-raw-
+      - name: GenRank.com 측정 읽기 (최근 9주, 약 49건)
+        if: ${{ github.event_name != 'push' }}
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: |
+          if [ -z "$GENRANK_API_KEY" ]; then echo "GENRANK_API_KEY 없음: 저장소의 data/derived로 빌드"; else node tools/collect.mjs --mode=backfill && node tools/derive-cli.mjs; fi
+      - run: npm test
+      - run: node tools/build.mjs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
