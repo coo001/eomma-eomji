@@ -55,5 +55,12 @@ test('첫 HTML에 쓰는 화면(놀이판)·이번 주 변화·질문 주소·Ge
   assert.match(h, /href="https:\/\/www\.genrank\.com\/ko-kr\/q\//);
   const r = await fs.readFile('tmp-test-site/r/index.html', 'utf8');
   for (const id of ['card-btn', 'checks', 'onehand', 'cmp1', 'cmp2']) assert.match(r, new RegExp(`id="${id}"`), id);
+  assert.match(h, /id="play-marks"><g class="mk/);
+  assert.match(h, /id="play-tasks"><div class="task/);
+  assert.match(h, /AI가 하시라던 일의 단추에 닿음/);
+  assert.match(h, /id="week-status"/);
+  const wk = JSON.parse(await fs.readFile('tmp-test-site/data/week.json', 'utf8'));
+  assert.ok(wk.latest_week && wk.tasks && wk.tasks.kakao);
+  await fs.access('tmp-test-site/assets/targets.mjs');
   await fs.rm('tmp-test-site', { recursive: true, force: true });
 });

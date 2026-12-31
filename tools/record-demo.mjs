@@ -1,5 +1,5 @@
 // 시연 녹화: 실제 사이트(로컬 미리보기)를 휴대폰 화면 크기로 조작하며 녹화한다.
-// 엄지 쓸기는 사람 손이 아니라 스크립트가 그린 부채꼴이다(자막에도 밝힌다).
+// 손 시험의 누르기·못 누르기는 사람 손이 아니라 스크립트가 보낸 터치다(자막에도 밝힌다).
 // node tools/record-demo.mjs  -> video/work/frames/*.jpg, frames.ffconcat, timeline.json
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -11,7 +11,7 @@ await fs.rm(WORK, { recursive: true, force: true });
 await fs.mkdir(WORK, { recursive: true });
 const W = 390, H = 844;
 const b = await launch();
-const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2 });
+const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
 await fs.mkdir(path.join(WORK, 'frames'), { recursive: true });
 // 녹화용 터치 표시(주황 점). 사이트 코드는 바꾸지 않는다.
 await ctx.addInitScript(() => {
@@ -44,70 +44,48 @@ const smooth = async (y, ms = 1200) => { await p.evaluate(([y, ms]) => new Promi
 const tapEl = async sel => { await p.locator(sel).first().scrollIntoViewIfNeeded(); await wait(250); const bx = await p.locator(sel).first().boundingBox(); await p.mouse.move(bx.x + bx.width / 2, bx.y + bx.height / 2); await p.mouse.down(); await wait(120); await p.mouse.up(); };
 const yOf = async sel => p.evaluate(s => document.querySelector(s).getBoundingClientRect().top + scrollY, sel);
 
-const sweep = async (radii) => {
-  await p.waitForSelector('.pad');
-  const ppm = 6;
-  for (const R of radii) {
-    const pts = []; for (let a = 2; a <= 90; a += 3) pts.push([Math.min(W - 3, W - R * ppm * Math.cos(a * Math.PI / 180)), Math.min(H - 3, H - R * ppm * Math.sin(a * Math.PI / 180))]);
-    await p.mouse.move(pts[0][0], pts[0][1]); await p.mouse.down();
-    for (const [x, y] of pts.slice(1)) { await p.mouse.move(x, y, { steps: 3 }); await wait(14); }
-    await p.mouse.up(); await wait(700);
-  }
-  await p.waitForURL(/\/r\/\?m=/, { timeout: 8000 });
-  await p.waitForSelector('.fit li');
-};
-const calib = async (fast) => {
-  if (await p.locator('#size').isVisible().catch(() => false)) {
-    await smooth(await yOf('#cal') - 10, 500);
-    for (const v of (fast ? [5.6, 6.0] : [5.0, 5.4, 5.8, 6.0])) { await p.locator('#size').fill(String(v)); await wait(350); }
-    await wait(fast ? 500 : 1200);
-    await tapEl('#cal-ok'); await wait(500);
-  }
-  await tapEl('#who-ok'); await wait(500);
-  await tapEl('#start');
-};
+const tapC = async sel => { const bx = await p.locator(sel).first().boundingBox(); await p.touchscreen.tap(bx.x + bx.width / 2, bx.y + bx.height / 2); };
+const nextBtn = async () => { await p.waitForSelector('.tap-btn.on'); return p.getAttribute('.tap-btn.on', 'data-t'); };
+const afterBtn = async () => { await p.waitForSelector('.tap-btn:not(.on)', { timeout: 6000 }); };
 
-await p.goto(ORIGIN);
+await p.goto(ORIGIN + '?who=%EC%97%84%EB%A7%88');
 await wait(300);
-mark('home'); await wait(3500);
-// 첫 화면에서 바로 끌기
-mark('drag');
-{ const bx = await p.locator('#play-svg').boundingBox();
-  const hx = await p.locator('#play-handle').boundingBox();
-  await p.mouse.move(hx.x + hx.width / 2, hx.y + hx.height / 2); await p.mouse.down();
-  for (let k = 1; k <= 30; k++) { await p.mouse.move(hx.x + hx.width / 2 - (hx.x - bx.x - 8) * k / 30, hx.y + hx.height / 2 - (hx.y - bx.y - bx.height * 0.18) * k / 30); await wait(45); }
-  await wait(900);
-  for (let k = 1; k <= 20; k++) { await p.mouse.move(bx.x + 8 + (bx.width * 0.35) * k / 20, bx.y + bx.height * 0.18 + (bx.height * 0.22) * k / 20); await wait(45); }
-  await p.mouse.up(); }
-await wait(2500);
-mark('phones'); await tapEl('[data-phone]:nth-child(6)'); await wait(2200); await tapEl('[data-phone]:nth-child(1)'); await wait(1800);
-mark('week'); await smooth(await yOf('#h-week') - 40, 1200); await wait(6000);
-mark('gap'); await smooth(await yOf('#h-gap') - 40, 1000); await wait(6000);
-await smooth(0, 900);
-await tapEl('a.btn[href$="measure/"]');
-await p.waitForURL(/measure/);
-mark('cal'); await calib(false);
-mark('pad'); await sweep([52, 60, 57]);
-mark('result'); await wait(5500);
-await tapEl('a[href*="with="]');
-await p.waitForURL(/measure/);
-mark('me'); await calib(true);
-await sweep([44, 49, 47]);
-mark('vs'); await smooth(await yOf('.fit li.feature') - 30, 900); await wait(6500);
-await smooth(await yOf('#card-btn') - 200, 900);
+mark('home'); await wait(4500);
+mark('quotes'); await smooth(await yOf('#tap .tap-list') - 60, 1400); await wait(5500);
+await smooth(await yOf('#tap-cal') - 20, 1000);
+mark('cal');
+for (const v of [4.6, 5.0, 5.3, 5.4]) { await p.locator('#tap-size').fill(String(v)); await wait(380); }
+await wait(800); await tapEl('#tap-cal-ok'); await wait(700);
+await smooth(await yOf('#tap-fit') - 120, 700); await wait(2600);
+mark('run'); await tapEl('#tap-start');
+// 손 시험: 스크립트가 보내는 터치. 아래 단추는 누르고, 위쪽 단추 둘은 일부러 누르지 않는다.
+for (let i = 0; i < 6; i++) {
+  const id = await nextBtn();
+  if (id === 'yt-search') mark('runtop');
+  if (id === 'kakao-send') { await wait(1600); await tapC('.tap-btn.on'); }
+  else if (id === 'videocall-end') { await wait(1300); await tapC('.tap-btn.on'); }
+  else if (id === 'yt-home') { await wait(900); await p.touchscreen.tap(60, 430); await wait(1200); await tapC('.tap-btn.on'); }
+  else if (id === 'yt-search') { await wait(2300); await tapC('.tap-btn.on'); }
+  else if (id === 'kakao-back') { /* 4초 지나 못 닿음 */ }
+  else if (id === 'notif') { await wait(2200); await tapEl('#tap-skip'); }
+  await afterBtn();
+}
+await p.waitForURL(/\/r\/\?t=/, { timeout: 8000 });
+mark('result'); await wait(5000);
+mark('list'); await smooth(await yOf('.tap-list.res') - 40, 1200); await wait(4500);
+mark('limits'); await smooth(await yOf('#result > p.small') - 200, 900); await wait(4500);
 await tapEl('#card-btn');
 await p.waitForSelector('#card-preview:not([hidden])', { timeout: 8000 });
-mark('card'); await wait(400); await smooth(await yOf('#card-preview') - 120, 1000); await wait(5500);
-mark('checks'); await smooth(await yOf('#h-checks') - 40, 1000); await wait(800);
-await tapEl('#ck-notice'); await wait(700); await tapEl('#ck-galaxy'); await wait(2500);
-mark('onehand'); await smooth(await yOf('#h-onehand') - 40, 1000); await wait(5500);
-mark('cmp'); await smooth(await yOf('#h-cmp') - 40, 1000); await wait(1500);
-await p.selectOption('#cmp2', 'galaxy-s25-fe').catch(() => {}); await wait(4000);
+mark('card'); await wait(300); await smooth(await yOf('#card-preview') - 60, 1000); await wait(6000);
+mark('onehand'); await smooth(await yOf('#h-onehand') - 40, 1000); await wait(4500);
+// 작은 폰으로 열었다고 치고(1mm = 6.3px, 61.9×134mm) 첫 화면 안내를 본다
+await p.evaluate(() => localStorage.setItem('ee.ppm', JSON.stringify({ ppm: 6.3, key: `${screen.width}x${screen.height}@${devicePixelRatio}`, method: 'coin', at: Date.now() })));
 await p.goto(ORIGIN);
-mark('family'); await wait(800); await smooth(await yOf('#h-week') - 40, 1000); await wait(3500);
-await smooth(0, 800); await tapEl('[data-person="0"]'); await wait(3000);
-await p.goto(ORIGIN + 'finding/#small');
-mark('finding'); await wait(800); await smooth(await yOf('#small') - 20, 800); await wait(6500);
+mark('small'); await wait(300); await smooth(await yOf('#tap-fit') - 200, 900); await wait(6500);
+mark('evidence'); await smooth(await yOf('#h-ev') - 30, 1100); await wait(7500);
+mark('family'); await smooth(await yOf('#family') - 120, 900); await wait(3500);
+await p.goto(ORIGIN + 'finding/#tasks');
+mark('finding'); await wait(800); await smooth(await yOf('#tasks') - 20, 800); await wait(6500);
 mark('stop');
 await cdp.send('Page.stopScreencast').catch(() => {});
 await wait(300);

@@ -1,5 +1,7 @@
 // 엄마 엄지: 화면에서 엄지 범위를 재고, AI가 꼽은 폰 화면 위에 겹쳐 본다.
 // 첫 HTML에 내용이 다 있고, 이 스크립트는 측정·겹쳐 보기만 맡는다. 바깥 요청 없음.
+import { TARGETS, targetPoint, reachTargets, marksSvg, taskListHtml } from './targets.mjs';
+import { ORDER, TAP_MS, GAP_MS, MAX_MS, BTN_MM, DEFAULT_PPM, placeTargets, fitCheck, encodeTap, decodeTap, summarizeTap, tapQuery, readTapQuery } from './taptest.mjs';
 import { toMm, guessHand, envelope, coverage, scaleEnvelope, encodeEnvelope, decodeEnvelope, envelopePath, radiusAt, COIN_500_MM, CARD_MM } from './reach.mjs';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -50,7 +52,9 @@ function staleCheck() {
 function sendLink() {
   document.querySelectorAll('[data-send]').forEach(a => a.addEventListener('click', async e => {
     const url = new URL(a.getAttribute('href'), location.href).href;
-    if (navigator.share) { e.preventDefault(); try { await navigator.share({ title: '엄마 엄지 재기', text: '엄마, 폰 고르기 전에 엄지 한 번만 재 주세요. 500원 동전 하나면 1분이면 돼요.', url }); } catch { /* 취소 */ } return; }
+    const tap = a.dataset.send === 'tap';
+    const text = tap ? '엄마, 폰 고르기 전에 이 링크 열고 폰을 한 손으로 쥔 채 단추 몇 개만 눌러 주세요. 30초면 끝나요.' : '엄마, 폰 고르기 전에 엄지 한 번만 재 주세요. 500원 동전 하나면 1분이면 돼요.';
+    if (navigator.share) { e.preventDefault(); try { await navigator.share({ title: tap ? '엄마 손 시험' : '엄마 엄지 재기', text, url }); } catch { /* 취소 */ } return; }
     if (navigator.clipboard) { e.preventDefault(); try { await navigator.clipboard.writeText(url); a.textContent = '링크를 복사했습니다'; } catch { location.href = url; } }
   }));
 }
@@ -90,7 +94,7 @@ const LAYER = [
   { fill: 'var(--reach)', stroke: 'var(--orange)', dash: '' },
   { fill: 'rgba(243,236,217,.16)', stroke: 'var(--cream)', dash: '6 4' },
 ];
-function figSvg(ph, layers, { scale = 2.2, mark = true } = {}) {
+function figSvg(ph, layers, { scale = 2.2, mark = true, targets = null } = {}) {
   const w = ph.screen.w, h = ph.screen.h, pad = 6;
   const W = w * scale + pad * 2, H = h * scale + pad * 2;
   const clip = `c${Math.random().toString(36).slice(2, 8)}`;
@@ -101,6 +105,7 @@ function figSvg(ph, layers, { scale = 2.2, mark = true } = {}) {
     body += `<path d="${envelopePath(l.env, { scale, w, h, hand: l.hand, ox: pad, oy: pad })}" fill="${st.fill}" stroke="${st.stroke}" stroke-width="2" ${st.dash ? `stroke-dasharray="${st.dash}"` : ''} clip-path="url(#${clip})"/>`;
     if (mark && i === 0) { const c = coverage(l.env, w, h, 1); const y = pad + (h - c.topReachMm) * scale; body += `<line x1="${pad - 2}" x2="${pad + w * scale + 2}" y1="${y}" y2="${y}" stroke="var(--cream)" stroke-width="1.5" stroke-dasharray="5 4"/>`; }
   });
+  if (targets && ph.kind !== 'folder') body += marksSvg(targets, { scale, ox: pad, oy: pad });
   return `<svg viewBox="0 0 ${W.toFixed(1)} ${H.toFixed(1)}" role="img" aria-label="${esc(ph.name)} 화면(${w}×${h}mm)에 엄지 범위를 겹친 그림"><rect x="${pad}" y="${pad}" width="${w * scale}" height="${h * scale}" rx="${3 * scale}" fill="rgba(243,236,217,.06)" stroke="var(--cream)" stroke-width="2"/>${ph.kind !== 'folder' ? `<rect x="${pad}" y="${pad}" width="${w * scale}" height="${12 * scale}" fill="none" stroke="var(--cream-dim)" stroke-dasharray="2 3"/>` : ''}${body}</svg>`;
 }
 
@@ -117,14 +122,17 @@ function renderFit(listEl, phones, people) {
   let html = '';
   if (feat) {
     const ra = describe(feat, a.env), rb = b ? describe(feat, b.env) : null;
+    const ta = reachTargets(a.env, a.hand, feat.screen), tb = b ? reachTargets(b.env, b.hand, feat.screen) : null;
+    const okN = r => r.filter(t => t.ok).length;
     const q = DATA.featureQuote;
-    html += `<li class="feature" data-id="${feat.id}"><div class="feature-fig">${figSvg(feat, people)}</div><div><p class="small dim">AI 효도폰 답 ${esc(DATA.window)} ${feat.trials}번 중 <a href="${feat.entUrl}">${feat.mentions}번 꼽힌 폰</a></p><h3>${esc(feat.name)}</h3>${q ? `<p class="ai-said"><span class="small dim">AI가 쓴 말</span><q>${esc(q.text)}</q><span class="small dim">${esc(q.who)}</span></p>` : ''}
-      <div class="who-pcts"><div><span class="sw sw-a"></span>${esc(a.who)}<div class="pct num">${ra.pct}%</div></div>${rb ? `<div><span class="sw sw-b"></span>${esc(b.who)}<div class="pct num pct-b">${rb.pct}%</div></div>` : ''}</div>
-      <p class="say">${ra.say}</p><div class="acts"><button type="button" data-life="${feat.id}">실제 크기로 대 보기</button><a href="${BASE}phones/${feat.id}/">치수·AI 답</a><a href="${feat.entUrl}">GenRank.com</a></div></div></li>`;
+    html += `<li class="feature" data-id="${feat.id}"><div class="feature-fig">${figSvg(feat, people, { targets: ta })}</div><div><p class="small dim">AI 효도폰 답 ${esc(DATA.window)} ${feat.trials}번 중 <a href="${feat.entUrl}">${feat.mentions}번 꼽힌 폰</a></p><h3>${esc(feat.name)}</h3>${q ? `<p class="ai-said"><span class="small dim">AI가 쓴 말</span><q>${esc(q.text)}</q><span class="small dim">${esc(q.who)}</span></p>` : ''}
+      <p class="small dim">AI가 이 폰으로 하시라던 일의 단추에 엄지가 닿음</p>
+      <div class="who-pcts"><div><span class="sw sw-a"></span>${esc(a.who)}<div class="pct num">${okN(ta)}<span class="of">/${ta.length}</span></div><span class="small">화면 넓이 ${ra.pct}%</span></div>${rb ? `<div><span class="sw sw-b"></span>${esc(b.who)}<div class="pct num pct-b">${okN(tb)}<span class="of">/${tb.length}</span></div><span class="small">화면 넓이 ${rb.pct}%</span></div>` : ''}</div>
+      <div class="tasks">${taskListHtml(ta, DATA.tasks || {})}</div><div class="acts"><button type="button" data-life="${feat.id}">실제 크기로 대 보기</button><a href="${BASE}phones/${feat.id}/">치수·AI 답</a><a href="${feat.entUrl}">GenRank.com</a></div></div></li>`;
   }
   html += rest.map(ph => {
     const r = describe(ph, a.env), r2 = b && ph.kind !== 'folder' ? describe(ph, b.env) : null;
-    return `<li class="row" data-id="${ph.id}">${figSvg(ph, people, { scale: 0.9, mark: false })}<div><h3>${esc(ph.name)} <a class="small dim num" href="${ph.entUrl}">${ph.mentions}/${ph.trials} GenRank</a></h3>${r.pct == null ? '' : `<div class="pct num">${r.pct}%${r2 ? ` <span class="pct-b">/ ${r2.pct}%</span>` : ''}</div>`}<p class="say small">${r.pct == null ? r.say : `위로 <b class="num">${r.c.topReachMm}mm</b> / 화면 높이 <span class="num">${ph.screen.h}mm</span> · 맨 위 띠 <b class="num">${r.c.topStrip}%</b>`}</p><div class="acts">${ph.kind !== 'folder' ? `<button type="button" data-life="${ph.id}">실제 크기</button>` : ''}<a href="${BASE}phones/${ph.id}/">치수·AI 답</a></div></div></li>`;
+    return `<li class="row" data-id="${ph.id}">${figSvg(ph, people, { scale: 0.9, mark: false })}<div><h3>${esc(ph.name)} <a class="small dim num" href="${ph.entUrl}">${ph.mentions}/${ph.trials} GenRank</a></h3>${r.pct == null ? '' : (() => { const t1 = reachTargets(a.env, a.hand, ph.screen); const t2 = b ? reachTargets(b.env, b.hand, ph.screen) : null; return `<div class="pct num">${t1.filter(t => t.ok).length}<span class="of">/${t1.length}</span>${t2 ? ` <span class="pct-b">· ${t2.filter(t => t.ok).length}/${t2.length}</span>` : ''}</div><p class="small">단추 닿음 · 화면 넓이 ${r.pct}%</p>`; })()}<p class="say small">${r.pct == null ? r.say : `위로 <b class="num">${r.c.topReachMm}mm</b> / 화면 높이 <span class="num">${ph.screen.h}mm</span> · 맨 위 띠 <b class="num">${r.c.topStrip}%</b>`}</p><div class="acts">${ph.kind !== 'folder' ? `<button type="button" data-life="${ph.id}">실제 크기</button>` : ''}<a href="${BASE}phones/${ph.id}/">치수·AI 답</a></div></div></li>`;
   }).join('');
   listEl.innerHTML = html;
   listEl.querySelectorAll('[data-life]').forEach(btn => btn.addEventListener('click', () => lifeSize(phones.find(p => p.id === btn.dataset.life), a.env, a.hand)));
@@ -143,7 +151,7 @@ async function makeCard(ph, people) {
   g.fillStyle = '#ff7a1a'; g.font = F(34, 800); g.fillText('엄마 엄지', 72, 100);
   g.fillStyle = '#f3ecd9'; g.font = F(56, 850);
   g.fillText(people.length > 1 ? `${people[0].who} vs ${people[1].who}` : `${people[0].who} 엄지`, 72, 178);
-  g.font = F(36, 600); g.fillStyle = '#c9c2ad'; g.fillText(`${ph.name} 화면에 겹쳐 보면`, 72, 232);
+  g.font = F(34, 600); g.fillStyle = '#c9c2ad'; g.fillText(`AI가 권한 ${ph.name}로 카톡·유튜브 하실 때`, 72, 232);
   const scale = Math.min(700 / ph.screen.h, 380 / ph.screen.w), ox = 100, oy = 300;
   const w = ph.screen.w * scale, h = ph.screen.h * scale;
   g.save(); g.beginPath(); g.roundRect(ox, oy, w, h, 14); g.fillStyle = 'rgba(243,236,217,.06)'; g.fill(); g.clip();
@@ -154,19 +162,28 @@ async function makeCard(ph, people) {
   });
   g.restore();
   g.strokeStyle = '#f3ecd9'; g.lineWidth = 4; g.beginPath(); g.roundRect(ox, oy, w, h, 14); g.stroke();
+  reachTargets(people[0].env, people[0].hand, ph.screen).forEach((t, i) => {
+    const cx = ox + t.x * scale, cy = oy + Math.max(t.y, 4.2) * scale, rr = 4.2 * scale;
+    g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2);
+    if (t.ok) { g.fillStyle = '#ff7a1a'; g.fill(); } else { g.fillStyle = '#1d3a2c'; g.fill(); g.strokeStyle = '#f3ecd9'; g.lineWidth = 3; g.stroke(); }
+    g.fillStyle = t.ok ? '#1b241f' : '#f3ecd9'; g.font = F(Math.round(rr * 1.2), 800); g.textAlign = 'center'; g.fillText(String(i + 1), cx, cy + rr * 0.42); g.textAlign = 'left';
+  });
   let y = 360;
   people.forEach((p, i) => {
     const r = describe(ph, p.env);
     g.fillStyle = i === 0 ? '#ff7a1a' : '#f3ecd9'; g.fillRect(560, y - 30, 28, 28);
     g.font = F(38, 700); g.fillStyle = '#f3ecd9'; g.fillText(p.who, 604, y - 4);
-    g.font = F(110, 850); g.fillStyle = i === 0 ? '#ff7a1a' : '#f3ecd9'; g.fillText(`${r.pct}%`, 560, y + 104);
-    g.font = F(30, 500); g.fillStyle = '#c9c2ad'; g.fillText(`위로 ${r.c.topReachMm}mm / ${ph.screen.h}mm`, 560, y + 152);
-    g.fillText(`맨 위 알림창 띠 ${r.c.topStrip}%`, 560, y + 192);
+    const tr = reachTargets(p.env, p.hand, ph.screen), okN = tr.filter(t => t.ok).length;
+    g.font = F(110, 850); g.fillStyle = i === 0 ? '#ff7a1a' : '#f3ecd9'; g.fillText(`${okN}/${tr.length}`, 560, y + 104);
+    g.font = F(30, 500); g.fillStyle = '#c9c2ad'; g.fillText('AI가 하시라던 일의 단추에 닿음', 560, y + 152);
+    const no = tr.filter(t => !t.ok).map(t => t.short);
+    g.fillText(no.length ? `안 닿음: ${no.slice(0, 3).join(', ')}` : '모두 닿음', 560, y + 192);
     y += 290;
   });
   g.font = F(28, 500); g.fillStyle = '#c9c2ad';
-  const lines = ['이 자세에서 여기까지 닿았다는 기록입니다 (측정 오차 ±5mm).', `AI 효도폰 답 ${DATA.window} ${ph.trials}번 중 ${ph.mentions}번 꼽힌 폰`, `출처: GenRank.com · 폰 치수: 제조사 공식 사양`, 'coo001.github.io/eomma-eomji'];
-  lines.forEach((t, i) => g.fillText(t, 72, 1090 + i * 44));
+  const tk = DATA.tasks || {};
+  const lines = [`AI 효도폰 답 ${tk.kakao?.total ?? ''}개 중 카카오톡 ${tk.kakao?.n ?? ''}개, 유튜브 ${tk.youtube?.n ?? ''}개가 하시라고 함`, '이 자세에서 닿은 기록 (측정 오차 ±5mm, 단추 자리는 안드로이드 기본 배치 어림)', `AI 효도폰 답 ${DATA.window} ${ph.trials}번 중 ${ph.mentions}번 꼽힌 폰`, `출처: GenRank.com · 폰 치수: 제조사 공식 사양`, 'coo001.github.io/eomma-eomji'];
+  lines.forEach((t, i) => g.fillText(t, 72, 1070 + i * 44));
   return new Promise(r => cv.toBlob(r, 'image/png'));
 }
 
@@ -197,6 +214,8 @@ function comparePhones(people) {
 // ---------- 결과 페이지 ----------
 async function pageResult() {
   const box = $('#result');
+  const tap = readTapQuery(params);
+  if (tap && !params.get('state')) { pageTapResult(tap); return; }
   const state = params.get('state');
   if (state === 'slow') { box.innerHTML = '<p class="dim">결과를 그리는 중입니다</p><div class="skeleton"></div><div class="skeleton"></div>'; await new Promise(r => setTimeout(r, 2500)); }
   const dec = state === 'error' ? null : decodeEnvelope(params.get('m') || '');
@@ -214,11 +233,13 @@ async function pageResult() {
   const phones = state === 'empty' ? [] : DATA.phones;
   const maxR = Math.round(Math.max(...dec.env));
   const side = dec.hand === 'right' ? '오른손' : '왼손';
+  const featPh = phones.find(p => p.kind !== 'folder');
+  const featT = featPh ? reachTargets(dec.env, dec.hand, featPh.screen) : null;
   const proxyNote = proxy ? `<p class="small">직접 잰 값이 아니라, ${proxy[0] === 's' ? '아들' : '딸'} 손으로 잰 범위를 사이즈코리아 손 길이 가운데값 비율(${DATA.proxyRatio[proxy]})로 늘이거나 줄인 <b>추정</b>입니다.</p>` : '';
   box.innerHTML = `
     <p class="tag-measured">측정값 · ${esc(who)} · ${side}${dec2 ? ` · ${esc(people[1].who)}와 겹쳐 보기` : ''}</p>
-    <h1><em>${esc(who)}</em> 엄지는 화면 아래 모서리에서 <span class="num">${maxR}mm</span>까지 닿았습니다</h1>
-    <p class="lead">AI가 효도폰으로 꼽은 폰 화면에 같은 자세로 쥐었다고 보고 겹쳤습니다. 오차 ±5mm.</p>
+    ${featT ? `<h1>AI가 이 폰으로 하시라던 일, <em>${esc(who)}</em> 엄지는 단추 <span class="num">${featT.filter(t => t.ok).length}/${featT.length}</span>에 닿았습니다</h1>
+    <p class="lead">${esc(featPh.name)} 화면에 같은 자세로 쥐었다고 보고 겹쳤습니다. 엄지는 아래 모서리에서 <span class="num">${maxR}mm</span>까지 닿았고, 안 닿은 단추는 ${esc(featT.filter(t => !t.ok).map(t => t.short).join(', ') || '없음')}입니다. 오차 ±5mm.</p>` : `<h1><em>${esc(who)}</em> 엄지는 화면 아래 모서리에서 <span class="num">${maxR}mm</span>까지 닿았습니다</h1>`}
     ${proxyNote}
     ${dec2 ? '' : `<p><a class="btn ghost" href="${BASE}measure/?who=%EB%82%98&with=${params.get('m')}&wn=${encodeURIComponent(who)}">나도 재서 ${esc(who)} 엄지와 겹쳐 보기</a></p>`}
     <ul class="fit" id="fit"></ul>
@@ -259,8 +280,39 @@ function pagePhone() {
   $('#life1')?.addEventListener('click', () => lifeSize(ph, dec.env, dec.hand));
 }
 
+
+// ---------- 최신 측정 주 확인 (느림·실패를 화면에 알림) ----------
+// 첫 HTML은 빌드 때 자료로 만든다. 브라우저나 중간 캐시가 옛 화면을 줄 수 있어, 열 때 data/week.json을 한 번 더 읽는다.
+// ?week=slow, ?week=fail 로 느린 응답·실패 화면을 확인할 수 있다.
+async function checkWeek() {
+  const box = $('#week-status'); if (!box) return;
+  const mine = document.body.dataset.latest;
+  const test = params.get('week');
+  const url = test === 'fail' ? `${BASE}data/no-such-week.json` : `${BASE}data/week.json?t=${Date.now()}`;
+  const ctl = new AbortController();
+  const slow = setTimeout(() => { box.textContent = '최신 측정 주를 확인하는 데 오래 걸리고 있습니다. 아래 숫자는 ' + kDay(mine) + ' 시작 주 기준입니다.'; box.dataset.state = 'slow'; }, 3000);
+  const stop = setTimeout(() => ctl.abort(), 10000);
+  try {
+    if (test === 'slow') await new Promise(r => setTimeout(r, 3600));
+    const res = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const j = await res.json();
+    if (j.latest_week && j.latest_week > mine) {
+      box.innerHTML = `새 측정 주(${esc(kDay(j.latest_week))} 시작)가 나왔습니다. <button type="button" id="week-reload">새로 고침</button>`;
+      box.dataset.state = 'newer';
+      $('#week-reload').addEventListener('click', () => location.reload());
+    } else { box.textContent = `${kDay(mine)} 시작 주가 지금 나온 가장 최근 측정입니다.`; box.dataset.state = 'ok'; }
+  } catch (e) {
+    box.innerHTML = `최신 측정 주를 확인하지 못했습니다${e.name === 'AbortError' ? '(10초 넘게 응답 없음)' : ''}. 아래 숫자는 ${esc(kDay(mine))} 시작 주 기준입니다. <button type="button" id="week-retry">다시 확인</button>`;
+    box.dataset.state = 'error';
+    $('#week-retry').addEventListener('click', () => { params.delete('week'); box.textContent = '다시 확인하는 중입니다'; checkWeek(); });
+  } finally { clearTimeout(slow); clearTimeout(stop); }
+}
+const kDay = w => { if (!w) return ''; const [y, m, d] = w.split('-').map(Number); return `${y}년 ${m}월 ${d}일`; };
+
 // ---------- 첫 화면: 손가락으로 끌어 어림 + 가족 엄지 ----------
 function pageHome() {
+  tapHome();
   const P = DATA.play; const svg = $('#play-svg'); if (!P || !svg) return;
   const all = DATA.phones.filter(p => p.kind !== 'folder');
   const st = { id: P.phoneId, hand: 'right', r: P.r, person: null };
@@ -283,9 +335,12 @@ function pageHome() {
     const hx = hand === 'right' ? w - rr * Math.cos(a) : rr * Math.cos(a), hy = h - rr * Math.sin(a);
     const hd = $('#play-handle'); hd.setAttribute('cx', hx.toFixed(1)); hd.setAttribute('cy', hy.toFixed(1)); hd.style.display = st.person != null ? 'none' : '';
     const c = coverage(env, w, h, 1);
-    $('#play-pct').textContent = c.percent;
+    const res = reachTargets(env, hand, p.screen);
+    $('#play-marks').innerHTML = marksSvg(res);
+    $('#play-ok').textContent = res.filter(t => t.ok).length;
+    $('#play-tasks').innerHTML = taskListHtml(res, DATA.tasks || {});
     $('#play-name').textContent = p.name;
-    $('#play-say').innerHTML = `위로 <b class="num">${c.topReachMm}mm</b> / 화면 높이 ${h}mm · 맨 위 알림창 띠 <b class="num">${c.topStrip}%</b> · 반대편 위 모서리 <b class="num">${c.farTop}%</b>`;
+    $('#play-say').innerHTML = `화면 넓이 <b class="num" id="play-pct">${c.percent}%</b> 닿음 · 위로 <b class="num">${c.topReachMm}mm</b> / 화면 높이 ${h}mm`;
     const tag = $('#play-tag');
     if (st.person != null) { tag.textContent = `${ms[st.person].who} 측정값 · ${new Date(ms[st.person].at).toLocaleDateString('ko-KR')} 잼`; tag.classList.add('measured'); }
     else { tag.textContent = `어림 · 손가락으로 끌어 맞춘 반지름 ${Math.round(st.r)}mm (잰 값 아님)`; tag.classList.remove('measured'); }
@@ -300,7 +355,7 @@ function pageHome() {
   const move = e => {
     const p = ph(), q = toMmPt(e);
     const x = st.hand === 'right' ? p.screen.w - q.x : q.x, y = p.screen.h - q.y;
-    st.r = Math.max(30, Math.min(140, Math.hypot(x, y))); st.person = null; draw();
+    st.r = Math.max(30, Math.min(170, Math.hypot(x, y))); st.person = null; draw();
   };
   svg.addEventListener('pointerdown', e => { drag = true; svg.setPointerCapture?.(e.pointerId); move(e); e.preventDefault(); });
   svg.addEventListener('pointermove', e => { if (drag) move(e); });
@@ -311,16 +366,20 @@ function pageHome() {
   who?.addEventListener('click', e => { const b = e.target.closest('[data-person]'); if (!b) return; st.person = b.dataset.person === 'guess' ? null : Number(b.dataset.person); draw(); });
   draw();
   family(ms);
+  checkWeek();
 }
 
 // 저장한 가족 엄지로 이번 주 새로 꼽힌 폰과 AI가 꼽은 폰을 바로 계산
 function family(ms) {
-  const box = $('#family'); if (!box || !ms.length) return;
+  const box = $('#family'); if (!box) return;
+  const taps = savedTaps();
+  const tapHtml = taps.length ? `<ul class="tap-hist">${taps.map(x => { const m = decodeTap(x.t), sm = summarizeTap(m), ph = DATA.phones.find(p => p.id === x.p); return `<li><a href="${tapUrl({ marks: m, phoneId: x.p, hand: x.h, who: x.w, calibrated: !!x.c, fullscreen: true })}">${esc(x.w)} 손 시험</a> · ${esc(ph?.name || '')} 단추 <b class="num">${sm.ok}/${sm.tested}</b> 눌림 · ${new Date(x.at).toLocaleDateString('ko-KR')}</li>`; }).join('')}</ul>` : '';
+  if (!ms.length) { if (tapHtml) box.innerHTML = tapHtml; return; }
   const touch = DATA.phones.filter(p => p.kind !== 'folder');
   const newIds = new Set((DATA.weekly?.added || []).map(x => x.phoneId).filter(Boolean));
   const list = [...touch.filter(p => newIds.has(p.id)), ...touch.filter(p => !newIds.has(p.id))].slice(0, 6);
   const people = ms.slice(0, 3).map(m => ({ ...decodeEnvelope(m.code), who: m.who, code: m.code }));
-  box.innerHTML = `<div class="table-scroll"><table><thead><tr><th>폰</th>${people.map(p => `<th>${esc(p.who)}</th>`).join('')}</tr></thead><tbody>${list.map(ph => `<tr><td><a href="${BASE}phones/${ph.id}/">${esc(ph.name)}</a>${newIds.has(ph.id) ? ' <span class="new">이번 주 새로</span>' : ''}</td>${people.map(p => `<td class="num">${describe(ph, p.env).pct}%</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="small dim">이 기기에 저장된 측정값으로 계산한 닿은 넓이입니다. 매주 AI 답이 바뀌면 이 표도 바뀝니다.</p>`;
+  box.innerHTML = `<div class="table-scroll"><table><thead><tr><th>폰</th>${people.map(p => `<th>${esc(p.who)}</th>`).join('')}</tr></thead><tbody>${list.map(ph => `<tr><td><a href="${BASE}phones/${ph.id}/">${esc(ph.name)}</a>${newIds.has(ph.id) ? ' <span class="new">이번 주 새로</span>' : ''}</td>${people.map(p => `<td class="num">${describe(ph, p.env).pct}%</td>`).join('')}</tr>`).join('')}</tbody></table></div><p class="small dim">이 기기에 저장된 측정값으로 계산한 닿은 넓이입니다. 매주 AI 답이 바뀌면 이 표도 바뀝니다.</p>${tapHtml}`;
 }
 
 // ---------- 측정 페이지 ----------
@@ -417,6 +476,199 @@ function startPad(ppm) {
     if (decodeEnvelope(withCode || '')) { const wn = (params.get('wn') || '엄마').slice(0, 12); rememberMeasure({ code: withCode, who: wn, at: Date.now() }); location.href = `${resultUrl({ code: withCode, who: wn })}&m2=${code}&w2=${encodeURIComponent(name)}`; return; }
     location.href = resultUrl({ code, who: name, proxy });
   }
+}
+
+// ---------- 엄마 손 시험 ----------
+// 추천 폰 화면을 실제 크기로 그리고, AI가 하시라던 일의 단추를 하나씩 띄운다. 눌린 것만 '닿음'.
+const savedTaps = () => (store.get('ee.t') || []).filter(x => decodeTap(x.t));
+function rememberTap(x) { const l = savedTaps().filter(y => y.w !== x.w); l.unshift(x); store.set('ee.t', l.slice(0, 4)); }
+const tapUrl = o => `${BASE}r/?${tapQuery(o)}`;
+const mmTxt = v => (Math.round(v * 10) / 10).toFixed(1);
+function tapQuoteHtml(id) {
+  const t = TARGETS.find(x => x.id === id), q = (DATA.tapQuotes || {})[id], tk = DATA.tasks || {};
+  if (t.task === 'top') return `<span class="tq0">AI 효도폰 답 ${tk.top?.total ?? ''}개 중 알림창·화면 위쪽을 말한 답은 ${tk.top?.n ?? 0}개였습니다. 그래도 카톡이 오면 여기를 내립니다.</span>`;
+  return q ? `<q>${esc(q.text)}</q><span class="qw">${esc(q.who)} · ${esc(q.week)}</span>` : '';
+}
+
+function tapHome() {
+  const box = $('#tap'); if (!box) return;
+  const all = DATA.phones.filter(p => p.kind !== 'folder');
+  const st = { hand: 'right', id: $('#tap-phone').value || all[0]?.id };
+  const saved = savedPpm();
+  let ppm = saved?.ppm || DEFAULT_PPM, calibrated = !!saved;
+  const preset = params.get('who'); if (preset) $('#tap-who').value = preset.slice(0, 12);
+  const cal = $('#tap-cal'), coin = $('#tap-coin'), sl = $('#tap-size');
+  const drawCoin = () => { const px = Math.round(ppm * COIN_500_MM); coin.style.width = coin.style.height = `${px}px`; $('#tap-ppm').textContent = `1mm = ${ppm.toFixed(2)}px`; };
+  sl.min = 3; sl.max = 14; sl.step = 0.01; sl.value = ppm;
+  sl.addEventListener('input', () => { ppm = Math.min(Number(sl.value), (innerWidth - 24) / COIN_500_MM); drawCoin(); fit(); });
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  cal.hidden = calibrated || !coarse; drawCoin();
+  $('#tap-cal-ok').addEventListener('click', () => { store.set('ee.ppm', { ppm, key: deviceKey(), method: 'coin', at: Date.now() }); calibrated = true; cal.hidden = true; fit(); });
+  $('#tap-cal-skip').addEventListener('click', () => { cal.hidden = true; fit(); });
+  const ph = () => all.find(p => p.id === st.id) || all[0];
+  // 시작 전 어림: 기기 화면 전체(CSS px)를 mm로. 시작하면 실제 보이는 화면으로 다시 잰다.
+  const viewNow = () => (coarse ? { w: screen.width / ppm, h: screen.height / ppm } : { w: innerWidth / ppm, h: innerHeight / ppm });
+  function fit() {
+    const p = ph(), v = viewNow(), fc = fitCheck(p.screen, v, st.hand);
+    $('#tap-phone-name').textContent = p.name;
+    const start = $('#tap-start');
+    const sizeNote = calibrated || !coarse ? '' : ' 화면 크기를 동전으로 맞추지 않아 크기는 어림입니다.';
+    const pcNote = '';
+    let msg;
+    if (!coarse) { msg = `지금 기기는 손에 쥐는 폰이 아닌 것 같습니다. 폰에서 열면 ${esc(p.name)} 화면을 실제 크기로 그려 시험합니다. 여기서는 마우스로 흐름만 볼 수 있습니다(이 창에 들어오는 단추 ${fc.testable}개).`; start.textContent = '흐름만 보기'; start.disabled = fc.testable === 0; }
+    else if (fc.testable === 0) { msg = `<b>지금 화면에서는 ${esc(p.name)} 단추를 하나도 띄울 수 없습니다.</b> 더 큰 폰으로 열어 주세요.`; start.disabled = true; }
+    else if (fc.smaller) {
+      const outN = fc.out.map(id => TARGETS.find(t => t.id === id).short);
+      msg = `<b>지금 폰 화면(약 ${mmTxt(v.w)}×${mmTxt(v.h)}mm)이 ${esc(p.name)} 화면(${mmTxt(p.screen.w)}×${mmTxt(p.screen.h)}mm)보다 작습니다.</b> ${outN.length ? `${esc(outN.join(', '))} 단추 ${outN.length}개는 이 화면 밖이라 시험할 수 없어, 범위 안 단추 ${fc.testable}개만 시험합니다. 화면 밖 단추는 결과에 ‘시험 못 함’으로 남습니다.` : '단추는 모두 화면 안에 들어오지만 쥐는 자리가 조금 다를 수 있습니다.'}`;
+      start.textContent = outN.length ? `범위 안 ${fc.testable}개만 시험하기` : '한 손으로 쥐고 시작'; start.disabled = false;
+    } else { msg = `지금 폰 화면 약 ${mmTxt(v.w)}×${mmTxt(v.h)}mm, ${esc(p.name)} 화면 ${mmTxt(p.screen.w)}×${mmTxt(p.screen.h)}mm. 단추 ${fc.testable}개를 모두 시험합니다.`; start.textContent = '한 손으로 쥐고 시작'; start.disabled = false; }
+    $('#tap-fit').innerHTML = msg + sizeNote + pcNote + ` 한 개에 ${TAP_MS / 1000}초, 길어도 ${Math.ceil(MAX_MS / 1000)}초.`;
+    $('#tap-fit').dataset.smaller = String(fc.smaller); $('#tap-fit').dataset.testable = String(fc.testable);
+  }
+  $('#tap-phone').addEventListener('change', e => { st.id = e.target.value; fit(); });
+  box.querySelectorAll('[data-tap-hand]').forEach(b => b.addEventListener('click', () => { st.hand = b.dataset.tapHand; box.querySelectorAll('[data-tap-hand]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); fit(); }));
+  addEventListener('resize', fit);
+  fit();
+  $('#tap-start').addEventListener('click', () => runTap({ ph: ph(), hand: st.hand, ppm, calibrated, who: ($('#tap-who').value || '').trim().slice(0, 12) || '엄마' }));
+}
+
+async function runTap(o) {
+  const ov = document.createElement('div'); ov.className = 'tap-run'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', '엄마 손 시험');
+  ov.innerHTML = `<div class="tap-frame"></div><button class="tap-btn" type="button"></button><div class="tap-card"><p class="tap-step small num"><span id="tap-n"></span> <span id="tap-left"></span></p><p class="tap-ai" id="tap-ai"></p><p class="tap-do" id="tap-do"></p><div class="tap-bar"><i id="tap-bar"></i></div><p class="tap-miss small" id="tap-miss" aria-live="polite"></p><div class="tap-ctl"><button type="button" class="btn ghost" id="tap-skip">못 닿아요</button><button type="button" class="tap-quit small" id="tap-quit">그만하기</button></div></div>`;
+  document.body.appendChild(ov);
+  const fs = await (document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => true).catch(() => false)) || false;
+  if (fs) await new Promise(r => setTimeout(r, 300));
+  const { ph, hand, ppm } = o, W = innerWidth, H = innerHeight;
+  const view = { w: W / ppm, h: H / ppm };
+  const placed = placeTargets(ph.screen, view, hand);
+  const frame = $('.tap-frame', ov), btn = $('.tap-btn', ov), card = $('.tap-card', ov);
+  const fx = hand === 'left' ? 0 : W - ph.screen.w * ppm, fy = H - ph.screen.h * ppm;
+  Object.assign(frame.style, { left: `${fx}px`, top: `${fy}px`, width: `${ph.screen.w * ppm}px`, height: `${ph.screen.h * ppm}px` });
+  // 안내 카드는 위쪽 단추(약 16mm)와 아래쪽 단추(약 24mm) 사이에 둔다
+  const top = Math.max(0, fy) + 16 * ppm, bottom = 24 * ppm;
+  Object.assign(card.style, { top: `${top}px`, bottom: `${bottom}px`, left: `${Math.max(0, fx) + 10}px`, right: `${Math.max(0, W - (fx + ph.screen.w * ppm)) + 10}px` });
+  const d = BTN_MM * ppm; btn.style.width = btn.style.height = `${d}px`;
+  const marks = {}, times = {};
+  const testable = placed.filter(t => t.inside);
+  let quit = false;
+  $('#tap-quit', ov).addEventListener('click', () => { quit = true; });
+  const t0 = performance.now();
+  for (const [i, t] of placed.entries()) {
+    if (quit) break;
+    if (!t.inside) { marks[t.id] = 'x'; continue; }
+    const k = testable.indexOf(t);
+    $('#tap-n', ov).textContent = `${k + 1}/${testable.length}`;
+    $('#tap-ai', ov).innerHTML = tapQuoteHtml(t.id);
+    $('#tap-do', ov).innerHTML = `<b>${esc(t.label)}</b> 단추를 엄지로 누르세요`;
+    $('#tap-miss', ov).textContent = '';
+    btn.style.left = `${t.x * ppm - d / 2}px`; btn.style.top = `${t.y * ppm - d / 2}px`;
+    btn.setAttribute('aria-label', t.label); btn.dataset.t = t.id; btn.className = 'tap-btn on'; btn.textContent = String(i + 1);
+    const bar = $('#tap-bar', ov); bar.style.transition = 'none'; bar.style.width = '100%'; void bar.offsetWidth; bar.style.transition = `width ${TAP_MS}ms linear`; bar.style.width = '0%';
+    const res = await new Promise(resolve => {
+      const s = performance.now();
+      const done = v => { clearTimeout(timer); clearInterval(tick); btn.onpointerdown = null; ov.onpointerdown = null; $('#tap-skip', ov).onclick = null; resolve({ v, ms: Math.round(performance.now() - s) }); };
+      const timer = setTimeout(() => done('0'), TAP_MS);
+      const tick = setInterval(() => { if (quit) done(null); $('#tap-left', ov).textContent = `· 남은 시간 ${Math.max(0, Math.ceil((MAX_MS - (performance.now() - t0)) / 1000))}초`; }, 200);
+      btn.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); done('1'); };
+      ov.onpointerdown = e => { if (e.target.closest('.tap-ctl')) return; $('#tap-miss', ov).textContent = '단추 밖을 눌렀습니다. 남은 시간 안에 다시 눌러 보세요.'; };
+      $('#tap-skip', ov).onclick = () => done('0');
+    });
+    if (res.v == null) break;
+    marks[t.id] = res.v; times[t.id] = res.ms;
+    btn.className = `tap-btn ${res.v === '1' ? 'hit' : 'miss'}`;
+    $('#tap-do', ov).innerHTML = res.v === '1' ? '<b>눌렀습니다</b>' : '<b>못 닿음</b>으로 남깁니다';
+    await new Promise(r => setTimeout(r, GAP_MS));
+  }
+  if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+  if (quit || !Object.values(marks).some(v => v === '1' || v === '0')) { ov.remove(); return; }
+  const q = { marks, phoneId: ph.id, hand, who: o.who, calibrated: o.calibrated, fullscreen: fs || !/iP(hone|od)/.test(navigator.userAgent) };
+  const code = encodeTap(marks);
+  rememberTap({ t: code, p: ph.id, h: hand, w: o.who, c: o.calibrated ? 1 : 0, at: Date.now() });
+  ov.dataset.done = '1';
+  location.href = tapUrl(q);
+}
+
+function tapFigSvg(ph, marks, scale = 2.2) {
+  const r = BTN_MM / 2, w = ph.screen.w, h = ph.screen.h;
+  const ms = ORDER.map((id, i) => {
+    const t = TARGETS.find(x => x.id === id), p = targetPoint(t, ph.screen);
+    const cx = Math.min(Math.max(p.x, r), w - r), cy = Math.min(Math.max(p.y, r), h - r), v = marks[id];
+    return `<g class="mk ${v === '1' ? 'mk-ok' : v === '0' ? 'mk-no' : 'mk-out'}" data-t="${id}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}"/><text x="${cx.toFixed(1)}" y="${(cy + r * 0.42).toFixed(1)}" text-anchor="middle" font-size="${(r * 1.1).toFixed(1)}">${i + 1}</text></g>`;
+  }).join('');
+  return `<svg class="tap-fig" viewBox="-2 -2 ${w + 4} ${h + 4}" width="${Math.round(w * scale)}" role="img" aria-label="${esc(ph.name)} 화면 위 단추 ${ORDER.length}개의 시험 결과"><rect x="0" y="0" width="${w}" height="${h}" rx="3" fill="rgba(243,236,217,.06)" stroke="#f3ecd9" stroke-width=".8"/>${ms}</svg>`;
+}
+
+async function makeTapCard(ph, tap, sum) {
+  await document.fonts?.ready;
+  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const F = (s, wt = 700) => `${wt} ${s}px "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", sans-serif`;
+  g.fillStyle = '#1d3a2c'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = 'rgba(243,236,217,.08)'; g.lineWidth = 1;
+  for (let x = 0; x < W; x += 36) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke(); }
+  for (let y = 0; y < H; y += 36) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
+  g.fillStyle = '#ff7a1a'; g.font = F(34, 800); g.fillText('엄마 엄지 · 손 시험', 72, 100);
+  g.fillStyle = '#f3ecd9'; g.font = F(56, 850); g.fillText(`${tap.who || '엄마'} 손으로 눌러 본 결과`, 72, 178);
+  g.font = F(34, 600); g.fillStyle = '#c9c2ad'; g.fillText(`AI가 권한 ${ph.name} 화면, 실제 크기·자리 단추`, 72, 232);
+  const scale = Math.min(700 / ph.screen.h, 380 / ph.screen.w), ox = 100, oy = 300, r = BTN_MM / 2;
+  g.beginPath(); g.roundRect(ox, oy, ph.screen.w * scale, ph.screen.h * scale, 14); g.fillStyle = 'rgba(243,236,217,.06)'; g.fill(); g.strokeStyle = '#f3ecd9'; g.lineWidth = 4; g.stroke();
+  ORDER.forEach((id, i) => {
+    const t = TARGETS.find(x => x.id === id), p = targetPoint(t, ph.screen), v = tap.marks[id];
+    const cx = ox + Math.min(Math.max(p.x, r), ph.screen.w - r) * scale, cy = oy + Math.min(Math.max(p.y, r), ph.screen.h - r) * scale, rr = r * scale;
+    g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2);
+    if (v === '1') { g.fillStyle = '#ff7a1a'; g.fill(); }
+    else if (v === '0') { g.fillStyle = '#1d3a2c'; g.fill(); g.strokeStyle = '#f3ecd9'; g.lineWidth = 3; g.stroke(); }
+    else { g.setLineDash([8, 8]); g.strokeStyle = '#8f8a78'; g.lineWidth = 3; g.stroke(); g.setLineDash([]); }
+    g.fillStyle = v === '1' ? '#1b241f' : '#f3ecd9'; g.font = F(Math.round(rr * 1.1), 800); g.textAlign = 'center'; g.fillText(String(i + 1), cx, cy + rr * 0.42); g.textAlign = 'left';
+  });
+  g.font = F(130, 850); g.fillStyle = '#ff7a1a'; g.fillText(`${sum.ok}/${sum.tested}`, 560, 470);
+  g.font = F(32, 600); g.fillStyle = '#f3ecd9'; g.fillText('실제로 누른 단추', 560, 524);
+  g.font = F(29, 500); g.fillStyle = '#c9c2ad';
+  const nm = v => ORDER.filter(id => tap.marks[id] === v).map(id => TARGETS.find(t => t.id === id).short);
+  const lineR = [`못 누름: ${nm('0').join(', ') || '없음'}`, ...(sum.out ? [`시험 못 함(화면 밖): ${nm('x').join(', ')}`] : []), `${tap.hand === 'left' ? '왼손' : '오른손'} · 단추 하나에 ${TAP_MS / 1000}초`, ...(tap.calibrated ? [] : ['화면 크기 어림(동전으로 안 맞춤)'])];
+  lineR.forEach((t, i) => g.fillText(t, 560, 590 + i * 46));
+  const tk = DATA.tasks || {};
+  const lines = [`AI 효도폰 답 ${tk.kakao?.total ?? ''}개 중 카카오톡 ${tk.kakao?.n ?? ''}개, 유튜브 ${tk.youtube?.n ?? ''}개가 하시라고 함`, '눌린 단추만 셈 · 단추 자리는 안드로이드 기본 배치 어림 · 다른 손을 썼는지는 모름', `${ph.name}: AI 효도폰 답 ${DATA.window} ${ph.trials}번 중 ${ph.mentions}번 꼽힘`, '출처: GenRank.com · 폰 치수: 제조사 공식 사양', 'coo001.github.io/eomma-eomji'];
+  g.font = F(27, 500); lines.forEach((t, i) => g.fillText(t, 72, 1070 + i * 44));
+  return new Promise(res => cv.toBlob(res, 'image/png'));
+}
+
+function pageTapResult(tap) {
+  const box = $('#result');
+  const touch = DATA.phones.filter(p => p.kind !== 'folder');
+  const ph = touch.find(p => p.id === tap.phoneId) || touch[0];
+  if (!ph) { box.innerHTML = `<div class="state err"><b>시험한 폰을 이번 자료에서 찾지 못했습니다.</b><p>AI가 꼽은 폰 목록이 바뀌었을 수 있습니다.</p><div class="btn-row"><a class="btn" href="${BASE}#tap">다시 시험하기</a></div></div>`; document.querySelectorAll('.after-result').forEach(e => { e.hidden = true; }); return; }
+  const who = tap.who || '이 분', s = summarizeTap(tap.marks);
+  const nm = v => ORDER.filter(id => tap.marks[id] === v).map(id => TARGETS.find(t => t.id === id).short);
+  const rows = ORDER.map((id, i) => { const t = TARGETS.find(x => x.id === id), v = tap.marks[id]; return `<li class="${v === '1' ? 'ok' : v === '0' ? 'no' : 'out'}" data-t="${id}"><span class="n">${i + 1}</span><b>${esc(t.label)}</b> <b class="res">${v === '1' ? '눌렀음' : v === '0' ? `${TAP_MS / 1000}초 안에 못 누름` : '시험 못 함 · 화면 밖'}</b><br>${tapQuoteHtml(id)}</li>`; }).join('');
+  box.innerHTML = `
+    <p class="tag-measured">손 시험 · ${esc(who)} · ${tap.hand === 'left' ? '왼손' : '오른손'} · ${esc(ph.name)} 화면${tap.calibrated ? '' : ' · 크기 어림'}</p>
+    <h1>AI가 이 폰으로 하시라던 일, <em>${esc(who)}</em> 엄지는 단추 ${s.tested}개 중 <span class="num">${s.ok}개</span>를 실제로 눌렀습니다</h1>
+    <p class="lead">${esc(ph.name)} 화면의 실제 크기·자리에 띄운 단추 ${s.tested}개 가운데 ${TAP_MS / 1000}초 안에 누른 것만 셌습니다. 못 누른 단추: ${esc(nm('0').join(', ') || '없음')}.${s.out ? ` ${esc(nm('x').join(', '))} 단추 ${s.out}개는 지금 폰 화면이 ${esc(ph.name)}보다 작아 시험하지 못했습니다(못 닿음으로 세지 않음).` : ''}</p>
+    <div class="tap-res">${tapFigSvg(ph, tap.marks)}<ol class="tap-list res">${rows}</ol></div>
+    <p class="small">이 결과는 ‘이 자세로 이 단추를 눌렀다·못 눌렀다’는 기록입니다. 단추 자리는 안드로이드 기본 배치(Material Design 3) 어림이라 실제 카카오톡·유튜브와 몇 mm 다를 수 있습니다. 한 손으로만 눌렀는지, 다른 손이 거들었는지는 기계가 알 수 없습니다.${tap.calibrated ? '' : ' 화면 크기를 동전으로 맞추지 않아 단추 크기·자리도 어림입니다.'}${tap.fullscreen ? '' : ' 전체 화면이 되지 않아, 아래 도구 막대 높이만큼 단추가 위로 올라가 실제보다 어렵게 나왔을 수 있습니다.'}</p>
+    ${nm('0').length ? `<p class="small"><b>못 누른 단추가 있다면</b> 매장에서 그 폰의 한 손 조작 모드를 켜 보세요(아래 단계). AI 효도폰 답 ${DATA.tasks?.top?.total ?? ''}개 중 한 손 조작 모드를 말한 답은 없었습니다.</p>` : ''}
+    <div class="btn-row"><a class="btn ghost" href="${BASE}?who=${encodeURIComponent(who)}#tap">다시 시험하기</a><a class="btn ghost" href="${BASE}measure/?who=${encodeURIComponent(who)}">보조: 엄지 범위 재기</a></div>
+    <p class="src">출처 <a href="${DATA.qUrl}">GenRank.com ‘${esc(DATA.qText)}’</a> <span>${esc(DATA.window)} 측정</span> <span>치수: 제조사 공식 사양</span></p>`;
+  rememberTap({ t: params.get('t'), p: ph.id, h: tap.hand, w: who, c: tap.calibrated ? 1 : 0, at: Date.now() });
+  $('#cmp1')?.closest('section')?.setAttribute('hidden', '');
+  const cardBtn = $('#card-btn');
+  cardBtn?.addEventListener('click', async () => {
+    cardBtn.textContent = '그림을 만드는 중입니다';
+    const blob = await makeTapCard(ph, tap, s);
+    const file = new File([blob], 'eomma-eomji-tap.png', { type: 'image/png' });
+    const img = $('#card-preview'); if (img) { img.src = URL.createObjectURL(blob); img.hidden = false; }
+    cardBtn.textContent = '가족에게 그림 보내기';
+    try {
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: '엄마 엄지 손 시험', text: `${who} 손으로 ${ph.name} 단추 ${s.ok}/${s.tested}개를 눌렀어요` });
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'eomma-eomji-tap.png'; a.click(); }
+    } catch { /* 취소 */ }
+  });
+  $('#share')?.addEventListener('click', async () => {
+    const url = location.href, b2 = $('#share');
+    try { if (navigator.share) await navigator.share({ title: `${who} 손 시험`, text: `${who} 손으로 ${ph.name} 단추 ${s.ok}/${s.tested}개를 눌렀어요`, url }); else { await navigator.clipboard.writeText(url); b2.textContent = '링크를 복사했습니다'; } } catch { /* 취소 */ }
+  });
+  checklist();
 }
 
 dday();

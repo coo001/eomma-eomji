@@ -1,7 +1,7 @@
 // data/raw (API 응답 그대로) -> data/derived/genrank.json (화면에 쓰는 수치와 짧은 구절만)
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { flagsOf, screenPhrase } from './flags.mjs';
+import { flagsOf, screenPhrase, tasksOf, phraseFor, TASK_RULES } from './flags.mjs';
 
 const SITE = 'https://www.genrank.com/ko-kr';
 export const grUrl = {
@@ -47,6 +47,7 @@ export function derive(raws, { sample = false } = {}) {
   const entities = {};
   const addEnt = e => { if (e?.id && !entities[e.id]) entities[e.id] = { id: e.id, slug: e.slug, name: e.name, url: grUrl.e(e.slug || e.id) }; };
   const quotes = [];
+  const taskQuotes = [];
   const questions = [];
   let methodology = null;
   for (const q of qList.body.questions.filter(q => q.status === 'active' && !q.region_id)) {
@@ -59,6 +60,7 @@ export function derive(raws, { sample = false } = {}) {
     (latest.entities || []).forEach(addEnt);
     const perWeek = {};
     const totals = { answers: 0, empty: 0, failed: 0, ...zero() };
+    const taskTotals = Object.fromEntries(Object.keys(TASK_RULES).map(k => [k, 0]));
     const mentionAll = {};
     for (const w of sorted) {
       const r = weeks.get(w);
@@ -71,7 +73,14 @@ export function derive(raws, { sample = false } = {}) {
         for (const k of FLAG_KEYS) if (f[k]) wk[k]++;
         const ids = [...new Set((a.entities || []).filter(e => e.role !== 'excluded').map(e => { addEnt(e); return e.id; }))];
         ids.forEach(id => { mentionAll[id] = (mentionAll[id] || 0) + 1; });
-        wk.answers.push({ model_id: a.model_id, measured_at: a.measured_at, entity_ids: ids, flags: Object.keys(f).filter(k => f[k]) });
+        const tasks = tasksOf(a.response_text);
+        tasks.forEach(k => { taskTotals[k]++; });
+        wk.answers.push({ model_id: a.model_id, measured_at: a.measured_at, entity_ids: ids, flags: Object.keys(f).filter(k => f[k]), tasks });
+        for (const k of tasks) {
+          if (k === 'top') continue;
+          const ph = phraseFor(a.response_text, TASK_RULES[k]);
+          if (ph) taskQuotes.push({ q: q.slug, week: w, model_id: a.model_id, task: k, text: ph });
+        }
         if (f.screen) {
           const phrase = screenPhrase(a.response_text);
           if (phrase) quotes.push({ q: q.slug, week: w, model_id: a.model_id, text: phrase });
@@ -92,7 +101,7 @@ export function derive(raws, { sample = false } = {}) {
       latest_week: sorted.at(-1), first_week: sorted[0], weeks_count: sorted.length,
       methodology_version: latest.methodology_version, models,
       cells_window: latest.cells_4w ? { from: latest.cells_4w.from_week, to: latest.cells_4w.to_week } : null,
-      cells, totals, mention_all: mentionAll, weeks: perWeek,
+      cells, totals, task_totals: taskTotals, mention_all: mentionAll, weeks: perWeek,
     });
   }
 
@@ -109,7 +118,7 @@ export function derive(raws, { sample = false } = {}) {
     source: 'GenRank.com', sample, generated_at: new Date().toISOString(),
     latest_week: latestWeek, run_completed_at: run?.completed_at || null, methodology_version: methodology,
     category: { ...category, rankings_week: rankRaw?.body?.week_start || null },
-    questions, entities, rankings, history, quotes,
+    questions, entities, rankings, history, quotes, task_quotes: taskQuotes,
   };
 }
 

@@ -3,7 +3,7 @@
 import fs from 'node:fs/promises';
 const OUT = process.argv[2] || 'research/self';
 const ORIGIN = process.env.CHECK_ORIGIN || 'http://127.0.0.1:8797/eomma-eomji/';
-const routes = ['', 'measure/', 'finding/', 'method/', 'phones/galaxy-a37/', 'phones/galaxy-folder2/', 'q/electronics-phones-best-general-4/', 'r/?state=error', 'r/?state=empty&m=R1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y', 'nope/'];
+const routes = ['', 'measure/', 'finding/', 'method/', 'phones/galaxy-a37/', 'phones/galaxy-folder2/', 'q/electronics-phones-best-general-4/', 'r/?state=error', 'r/?state=empty&m=R1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y1y', 'r/?t=0x1111&p=galaxy-a37&h=r&w=%EC%97%84%EB%A7%88&c=0&f=0', 'nope/'];
 const SAMPLE_M = process.env.SAMPLE_M;
 if (SAMPLE_M) routes.push(`r/?m=${SAMPLE_M}&w=%EC%98%88%EC%8B%9C`);
 import { launch } from './pw.mjs';

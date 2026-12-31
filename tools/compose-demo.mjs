@@ -11,22 +11,20 @@ const SPEED = Number(process.env.DEMO_SPEED || 1.1);
 const marks = JSON.parse(await fs.readFile('video/work/timeline.json', 'utf8'));
 const T = Object.fromEntries(marks.map(m => [m.id, m.t]));
 const CAP = [
-  ['home', 'drag', '설 앞두고 부모님 폰을 고를 때 여는 사이트입니다. 첫 화면에 AI가 효도폰으로 가장 많이 꼽은 폰이 바로 있습니다.'],
-  ['drag', 'phones', '그림을 끌면 엄지 반지름이 바뀌고 화면에 닿는 비율이 바로 나옵니다. 이 상태는 잰 값이 아닌 ‘어림’으로 표시됩니다.'],
-  ['phones', 'week', '폰 이름을 누르면 AI가 꼽은 다른 폰 화면으로 바뀝니다. 옆 숫자는 최근 4주 AI 답 24번 중 이름이 나온 횟수입니다.'],
-  ['week', 'gap', 'GenRank.com 측정이 매주 갱신되면, AI 효도폰 답에 새로 나온 폰과 빠진 폰을 지난주와 견줘 보여 줍니다.'],
-  ['gap', 'cal', '9주 동안 효도폰 답에서 이름이 나온 터치폰 124번 가운데 6.5형보다 작은 화면은 0번이었습니다.'],
-  ['cal', 'pad', '정밀하게 재기. 500원 동전을 화면에 대고 원 크기를 맞춰 이 화면의 1mm를 정합니다.'],
-  ['pad', 'result', '한 손으로 쥐고 엄지로 세 번 쓸면 끝납니다. 이 시연의 쓸기는 사람 손이 아니라 스크립트가 그린 부채꼴입니다.'],
-  ['result', 'me', '결과는 ‘측정값’으로 따로 표시됩니다. 엄마 엄지가 닿은 범위를 AI가 가장 자주 꼽은 폰 화면에 겹쳤습니다.'],
-  ['me', 'vs', '나도 재면 엄마 엄지와 한 화면에 겹쳐 볼 수 있습니다.'],
-  ['vs', 'card', '주황 실선이 엄마, 크림색 점선이 나입니다. 같은 폰에서 닿는 넓이가 사람마다 다릅니다.'],
-  ['card', 'checks', '가족에게 보낼 그림을 기기 안에서 만들어 공유 창으로 넘깁니다. 측정값은 서버로 보내지 않습니다.'],
-  ['checks', 'onehand', '매장 체크 목록은 누르면 이 기기에 저장되어, 매장에서 다시 열어도 남아 있습니다.'],
-  ['onehand', 'cmp', '갤럭시 한 손 조작 모드, 아이폰 화면 상단 간편 접근을 켜는 단계입니다. AI 효도폰 답 63개 중 이 기능을 말한 답은 0개였습니다.'],
-  ['cmp', 'family', '후보 폰 두 개를 골라 같은 엄지로 나란히 견줍니다.'],
-  ['family', 'finding', '다시 열면 저장된 가족 엄지로, AI가 꼽은 폰에 닿는 비율이 첫 화면 표에 계산됩니다.'],
-  ['finding', 'stop', '질문마다, AI마다 꼽은 화면 크기를 표본 수와 함께 적었습니다. 출처는 모두 GenRank.com입니다.'],
+  ['home', 'quotes', 'AI에 효도폰을 물으면 답 63개 중 56개가 카카오톡을 하시라고 합니다. 첫 화면에서 바로 엄마 손 시험을 합니다.'],
+  ['quotes', 'cal', '단추마다 AI가 실제로 쓴 말이 붙어 있습니다. 알림창을 말한 답은 63개 중 0개였습니다.'],
+  ['cal', 'run', '처음 한 번만 500원 동전으로 화면 크기를 맞춥니다. 단추를 실제 크기로 띄우기 위해서입니다.'],
+  ['run', 'runtop', 'AI가 한 말이 뜨고, 그 일의 단추가 갤럭시 A37 5G 화면의 실제 크기·자리에 하나씩 뜹니다. 4초 안에 누르면 ‘닿음’입니다.'],
+  ['runtop', 'result', '이 시연의 누르기는 사람 손이 아니라 스크립트가 보낸 터치입니다. 위쪽 단추 둘은 일부러 누르지 않아 ‘못 닿음’이 됐습니다.'],
+  ['result', 'list', '결과 첫 줄은 실제로 누른 단추 수입니다. 거리 계산으로 ‘닿음’을 매기지 않습니다.'],
+  ['list', 'limits', '단추마다 AI가 한 말과 눌렀음·못 누름이 남습니다.'],
+  ['limits', 'card', '단추 자리는 안드로이드 기본 배치 어림이고, 다른 손이 거들었는지는 기계가 알 수 없다고 적어 둡니다.'],
+  ['card', 'onehand', '자녀에게 보낼 그림과 링크도 이 시험 결과로 만듭니다. 결과는 서버로 보내지 않습니다.'],
+  ['onehand', 'small', '못 누른 단추가 있으면 매장에서 켜 볼 한 손 조작 모드 단계가 이어집니다.'],
+  ['small', 'evidence', '쥔 폰이 추천 폰보다 작으면 그렇다고 알리고, 화면 안에 들어오는 단추만 시험합니다. 나머지는 ‘시험 못 함’입니다.'],
+  ['evidence', 'family', '단추 크기 기준(W3C, NIA)은 있어도 한 손 엄지가 닿는 자리 기준은 없습니다. 그래서 엄마 손으로 눌러 봅니다.'],
+  ['family', 'finding', '다시 열면 가족의 손 시험 기록이 첫 화면에 남아 있습니다.'],
+  ['finding', 'stop', '질문 다섯 개를 견주면, 카카오톡·유튜브를 하시라는 말은 효도폰 답에만 몰려 있습니다. 출처는 모두 GenRank.com입니다.'],
 ];
 const wrap = (s, n = 20) => { const out = []; let line = ''; for (const w of s.split(' ')) { if ((line + ' ' + w).trim().length > n && line) { out.push(line); line = w; } else line = (line + ' ' + w).trim(); } if (line) out.push(line); return out; };
 const ts = (sec, sep) => { const ms = Math.round(sec * 1000); const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, r = ms % 1000; return sep === '.' ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(Math.floor(r / 10)).padStart(2, '0')}` : `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(r).padStart(3, '0')}`; };

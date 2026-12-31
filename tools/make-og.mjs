@@ -24,10 +24,10 @@ const page = (kicker, title, sub, fig) => `<!doctype html><html><head><meta char
 const a37 = specs.phones.find(p => p.id === 'galaxy-a37');
 const s37 = screenSize(a37.display.diag, ...a37.display.res);
 const jobs = [
-  ['home', page('설 전에 부모님 폰 고르기', 'AI는 <span style="color:#ff7a1a">큰 화면</span>을 권했다.<br>엄마 엄지는 어디까지 닿을까', '휴대폰 화면으로 엄지 범위를 재고, AI가 꼽은 폰 화면에 겹쳐 봅니다', phoneFig(s37.w, s37.h))],
+  ['home', page('설 전에 부모님 폰 고르기', 'AI는 이 폰으로 <span style="color:#ff7a1a">카톡</span> 하시라는데,<br>엄마 엄지는 닿을까', 'AI가 한 말 그대로, 그 폰 실제 크기 단추를 엄마가 한 손으로 30초 눌러 봅니다', phoneFig(s37.w, s37.h))],
   ['measure', page('500원 동전 하나로', '엄지가 닿는 범위를<br>1분 만에 mm로', '한 손으로 쥐고 세 번 쓸면 끝. 측정값은 서버로 보내지 않습니다', phoneFig(s37.w, s37.h))],
   ['result', page('엄지 결과', '이 자세에서<br>여기까지 닿았습니다', 'AI가 효도폰으로 꼽은 폰 화면 위에 겹쳐 본 그림', phoneFig(s37.w, s37.h))],
-  ['finding', page('AI 답을 다시 읽다', '큰 화면은 권하고,<br>한 손 얘기는 드물었다', '효도폰 답과 한국인 손 길이 조사에서 찾은 것')],
+  ['finding', page('AI 답을 다시 읽다', '카톡·유튜브는 권하고,<br>화면 위쪽 얘기는 없었다', '효도폰 답과 다른 폰 질문을 견줘 찾은 것')],
   ['method', page('방법과 출처', '데이터, 판정 규칙,<br>측정 오차를 모두 적었습니다', 'GenRank.com API · 제조사 공식 사양 · 사이즈코리아 · 월력요항')],
 ];
 for (const p of specs.phones) {

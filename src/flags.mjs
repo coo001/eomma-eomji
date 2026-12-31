@@ -38,3 +38,34 @@ export function screenPhrase(text, max = 60) {
   }
   return null;
 }
+
+// AI가 '이 폰으로 이런 걸 하시라'고 든 일. 화면 위 단추 자리와 엮는다(src/targets.json).
+export const TASK_RULES = {
+  kakao: /(카카오톡|카톡)/,
+  youtube: /(유튜브|YouTube)/i,
+  camera: /(사진|카메라)/,
+  videocall: /(영상\s?통화)/,
+  // 화면 위쪽·뒤로 단추·알림창 내리기처럼 '위쪽에 손이 가야 하는 일'을 말함
+  top: /(화면\s?(상단|위쪽|맨\s?위)|상단\s?(메뉴|바)|알림\s?(창|바|센터)|뒤로\s?(가기|버튼)|상태\s?표시줄)/,
+};
+
+export function tasksOf(text) {
+  const t = String(text || '');
+  return Object.keys(TASK_RULES).filter(k => TASK_RULES[k].test(t));
+}
+
+// 정해진 낱말이 든 짧은 구절 하나 (최대 60자). 원문 전체는 남기지 않는다.
+export function phraseFor(text, re, max = 60) {
+  const sentences = String(text || '').replace(/[*#>`_]/g, '').replace(/\s+/g, ' ').split(/(?<=[.!?。])\s|·|•|\|/);
+  for (const s of sentences) {
+    const m = s.match(re);
+    if (!m) continue;
+    const i = s.indexOf(m[0]);
+    const a = Math.max(0, i - 22), b = Math.min(s.length, i + m[0].length + 26);
+    let frag = s.slice(a, b).trim().replace(/^[^가-힣A-Za-z0-9]+/, '');
+    if (frag.length > max) frag = frag.slice(0, max);
+    if (frag.length < 8) continue;
+    return (a > 0 ? '…' : '') + frag + (b < s.length ? '…' : '');
+  }
+  return null;
+}

@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deriveDir } from '../src/derive.mjs';
 import { screenSize, coverage, envelopePath } from '../src/reach.mjs';
+import { TARGETS, reachTargets, marksSvg, taskListHtml, UI_SOURCE } from '../src/targets.mjs';
+import { ORDER, BTN_MM, TAP_MS, MAX_MS } from '../src/taptest.mjs';
 import { weeklyDiff, touchSizeSummary, modelStats, isFolderName } from '../src/insights.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,7 +23,7 @@ const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
 const kDate = w => { if (!w) return ''; const [y, m, d] = w.split('-').map(Number); const day = '일월화수목금토'[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]; return `${y}년 ${m}월 ${d}일(${day})`; };
 const short = w => { if (!w) return ''; const [, m, d] = w.split('-').map(Number); return `${m}/${d}`; };
 const cleanQuote = t => String(t).replace(/\*\*|__|`|\[\d+\]/g, '').replace(/\s*\|\s*/g, ' · ').replace(/\s+/g, ' ').replace(/^…[^\s…]{1,3}\s/, '…').replace(/(\s·)+\s*…?$/, '…').replace(/^…\s*·\s*/, '…').trim();
-const MODEL_NAMES = { 'anthropic/claude-haiku-5.5': 'Claude Haiku 5.5' };
+const MODEL_NAMES = { 'anthropic/claude-haiku-5.5': 'Claude Haiku 5.5', 'serpapi/bing-copilot': 'Bing Copilot', 'serpapi/google-ai-mode': 'Google AI Mode' };
 
 export async function loadAll({ sample = false } = {}) {
   let data;
@@ -143,7 +145,32 @@ function quoteBlock(quotes, n = 3) {
   return quotes.slice(0, n).map(x => `<div class="quote"><q>${esc(cleanQuote(x.text))}</q><span class="who">${esc(short(x.week))} 시작 주 · ${esc(x.modelName || x.model_id)} 답 일부 (AI가 쓴 글)</span></div>`).join('');
 }
 
+// 바깥 근거: 원문이나 공식 초록에서 확인한 내용만 옮긴다. 수치는 원문에 있는 것만.
+const EVID = {
+  bergstrom: { href: 'https://doi.org/10.1145/2556288.2557354', cite: 'Bergstrom-Lehtovirta·Oulasvirta, CHI 2014', say: '폰을 쥔 손 엄지가 닿는 영역은 화면 크기·손 크기·뒤쪽 검지 위치로 정해지고, 화면이 크고 손이 작을수록 화면에서 차지하는 비율이 작아진다(참가자 20명, 모델).' },
+  xiong: { href: 'https://doi.org/10.1016/j.ergon.2015.11.004', cite: 'Xiong·Muraki, International Journal of Industrial Ergonomics 53권, 2016 (초록)', say: '오른손으로 쥔 48명을 견준 결과, 고령 사용자와 엄지가 긴 사람은 화면 오른쪽·아래쪽에 닿지 않는 자리를 더 남겼고, 화면을 키워도 엄지가 닿는 넓이는 화면이 커진 비율만큼 늘지 않았다.' },
+  kobayashi: { href: 'http://dl.ifip.org/db/conf/interact/interact2011-1/KobayashiHMAHI11.pdf', cite: 'Kobayashi 외, INTERACT 2011', say: '고령자 20명이 작은 기기에서 30픽셀 표적을 누를 때 한 번 이상 빗나간 비율이 39%, 50·70픽셀 표적은 6.5%·5.6%였다.' },
+  wcag: { href: 'https://www.w3.org/TR/WCAG22/#target-size-minimum', cite: 'W3C WCAG 2.2 성공 기준 2.5.8·2.5.5', say: '누르는 대상은 최소 24×24 CSS 픽셀(AA), 더 엄격하게는 44×44 CSS 픽셀(AAA).' },
+  kwcag: { href: 'https://nia-a11y.github.io/kwcag22tech/2/1/3', cite: '한국지능정보사회진흥원 KWCAG 2.2 2.1.3 조작 가능', say: '컨트롤은 대각선 6mm 이상, 모바일 24×24px 이상, 붙어 있으면 1px 이상 띄운다.' },
+  kiosk: { href: 'https://clik.nanet.go.kr/clikr-collection/policyinfo/207/1037/2022/CLIKC6337614063940252_attach_1.pdf', cite: '한국소비자원 「키오스크(무인정보단말기) 이용 실태조사」 2022, KS X 9211:2022 6.6.3 인용', say: '키오스크의 모든 사용자 컨트롤은 사용자의 손이 닿는 범위 안에 두어야 하고 터치스크린 높이는 1,220mm를 넘을 수 없다. 조사한 20대 중 17대가 이보다 높았다.' },
+};
+const evLi = k => `<li>${EVID[k].say} <a href="${EVID[k].href}">${EVID[k].cite}</a></li>`;
+const EVIDENCE_SHORT = `
+<section class="slip evidence" aria-labelledby="h-ev">
+<h2 id="h-ev">왜 직접 눌러 보나</h2>
+<p class="small">단추 <b>크기</b>에는 기준이 있습니다. 시험 단추 48dp(${BTN_MM.toFixed(1)}mm)는 아래 두 기준을 넘습니다. 그런데 확인한 두 지침 어디에도 폰을 한 손으로 쥐었을 때 엄지가 <b>어디까지</b> 닿아야 하는지는 없습니다. 키오스크 지침에는 ‘손이 닿는 범위’가 있습니다.</p>
+<ul class="small ev">${['wcag', 'kwcag', 'kiosk'].map(evLi).join('')}</ul>
+<p class="small">닿는 범위는 사람과 폰마다 다르다는 연구가 있어, 어림 대신 엄마 손으로 눌러 봅니다.</p>
+<ul class="small ev">${['bergstrom', 'xiong'].map(evLi).join('')}</ul>
+</section>`;
+const EVIDENCE_FULL = `
+<section class="slip evidence"><h2>바깥 근거 (원문·공식 초록에서 확인한 것만)</h2>
+<ul class="small ev">${['bergstrom', 'xiong', 'kobayashi', 'wcag', 'kwcag', 'kiosk'].map(evLi).join('')}</ul>
+<p class="small dim">Xiong·Muraki 2016은 출판사 페이지가 열리지 않아 공식 초록과 저자 소속 대학의 요약만 확인했습니다. 이 연구들의 숫자를 이 사이트 결과에 대입하지 않습니다.</p>
+</section>`;
+
 export async function build({ sample = process.argv.includes('--sample') } = {}) {
+  let weekJson = null;
   const { data, specs, hand } = await loadAll({ sample });
   const match = matchPhones(specs);
   const latest = data.latest_week;
@@ -166,24 +193,45 @@ export async function build({ sample = process.argv.includes('--sample') } = {})
     if (pick) client.featureQuote = { text: cleanQuote(pick.text), who: `${short(pick.week)} 시작 주 ${modelName(pick.model_id)} 효도폰 답 일부${named ? '' : ' (이 폰만 두고 한 말은 아님)'}` };
   }
   const T = hyodo?.totals || { answers: 0, screen: 0, onehand: 0, onehandmode: 0, screenspec: 0 };
+  // AI가 하시라던 일: 일마다 답 수와 AI가 쓴 짧은 말 하나 (최신 주부터)
+  const TASK_NAMES = { kakao: '카카오톡', youtube: '유튜브', videocall: '영상통화', top: '화면 맨 위' };
+  const TT = hyodo?.task_totals || {};
+  const quoteScore = x => (/(쓰시|하시|보시|즐기|편하|편리|이용|사용|자주)/.test(x.text) ? 3 : 0) - (/폴더|아이폰/.test(x.text) ? 4 : 0) - (x.text.startsWith('…') ? 1 : 0) + (x.text.length >= 24 ? 1 : 0);
+  const quotesFor = k => (data.task_quotes || []).filter(x => x.q === hyodo?.slug && x.task === k).map(x => ({ ...x, text: x.text.replace(/\\([()[\]])/g, '$1').replace(/\s*\[\d+\]/g, '').replace(/\s*\[\d*…?$/, '…').trim() })).sort((a, b) => quoteScore(b) - quoteScore(a) || b.week.localeCompare(a.week));
+  const quoteOf = pick => pick ? { text: pick.text, who: `${modelName(pick.model_id)} 효도폰 답 일부`, week: `${short(pick.week)} 시작 주` } : null;
+  client.tasks = Object.fromEntries(Object.keys(TASK_NAMES).map(k => [k, { name: TASK_NAMES[k], n: TT[k] || 0, total: T.answers, quote: quoteOf(quotesFor(k)[0]) }]));
+  client.targets = TARGETS;
+  // 손 시험: 단추마다 AI가 실제로 쓴 말 하나. 같은 일(카카오톡)의 단추 둘은 서로 다른 답에서 고른다.
+  const usedQ = {};
+  client.tapQuotes = Object.fromEntries(ORDER.map(id => {
+    const t = TARGETS.find(x => x.id === id), list = quotesFor(t.task);
+    const i = usedQ[t.task] = (usedQ[t.task] ?? -1) + 1;
+    return [id, quoteOf(list[i] || list[0])];
+  }));
+  const otherKakao = phoneQs.filter(q => q !== hyodo && q.task_totals).map(q => ({ text: q.text, slug: q.slug, n: q.task_totals.kakao, total: q.totals.answers }));
   const common = { data: { ...data, client }, sample: data.sample, latest };
 
   // ----- 첫 화면: 바로 쓰는 놀이판 -----
   const touchList = hy.list.filter(p => p.kind !== 'folder');
   const ex = touchList[0] || null;
   const R0 = 70; // 어림 시작 반지름(mm). 잰 값이 아니라 끌기 시작점으로 둔 값
+  const resEx = ex ? reachTargets(Array(19).fill(R0), 'right', ex.screen) : [];
+  const topD = resEx.filter(t => t.y < 20).map(t => t.dist);
   const wd = hyodo ? weeklyDiff(hyodo, data, match) : { added: [], dropped: [], latest: null, prev: null, answers: {} };
   const ts = hyodo ? touchSizeSummary(hyodo, data, match) : { named: 0, under65: 0 };
   const folderAns = hyodo ? Object.values(hyodo.weeks).reduce((n, wk) => n + wk.answers.filter(a => a.entity_ids.some(id => isFolderName(data.entities[id]?.name))).length, 0) : 0;
   client.play = ex ? { phoneId: ex.id, r: R0 } : null;
   client.weekly = { latest: wd.latest, prev: wd.prev, added: wd.added.map(x => ({ name: x.name, phoneId: x.phoneId })) };
+  weekJson = { latest_week: data.latest_week, methodology_version: data.methodology_version, weekly: client.weekly, tasks: client.tasks };
   let playStatic = '';
   if (ex) {
     const env0 = Array(19).fill(R0), c0 = coverage(env0, ex.screen.w, ex.screen.h, 1);
+    const res0 = reachTargets(env0, 'right', ex.screen), ok0 = res0.filter(t => t.ok).length;
     const a = 55 * Math.PI / 180;
     playStatic = `
 <section class="play" id="play" aria-labelledby="play-h">
-<h2 id="play-h" class="visually-hidden">엄지 어림판</h2>
+<h2 id="play-h">보조: 끌어서 어림해 보기</h2>
+<p class="small dim">손 시험을 할 수 없을 때(PC, 엄마가 곁에 없을 때) 쓰는 어림판입니다. 반지름을 끌어 맞춘 값이라 측정이 아닙니다.</p>
 <div class="play-who" id="play-who" role="group" aria-label="누구 엄지"><button type="button" data-person="guess" aria-pressed="true">어림</button></div>
 <div class="play-grid">
 <div class="play-fig">
@@ -192,6 +240,7 @@ export async function build({ sample = process.argv.includes('--sample') } = {})
 <rect id="play-screen" x="0" y="0" width="${ex.screen.w}" height="${ex.screen.h}" rx="3" fill="rgba(243,236,217,.06)" stroke="#f3ecd9" stroke-width="1"/>
 <rect id="play-top" x="0" y="0" width="${ex.screen.w}" height="12" fill="none" stroke="#c9c2ad" stroke-width=".5" stroke-dasharray="1.5 1.5"/>
 <path id="play-reach" d="${envelopePath(env0, { scale: 1, w: ex.screen.w, h: ex.screen.h, hand: 'right' })}" fill="rgba(255,122,26,.45)" stroke="#ff7a1a" stroke-width="1" clip-path="url(#play-clip)"/>
+<g id="play-marks">${marksSvg(res0)}</g>
 <circle id="play-handle" cx="${(ex.screen.w - R0 * Math.cos(a)).toFixed(1)}" cy="${(ex.screen.h - R0 * Math.sin(a)).toFixed(1)}" r="5" fill="#ff7a1a" stroke="#1d3a2c" stroke-width="1.5"/>
 </svg>
 <p class="play-hint small">그림 위를 손가락으로 끌어 보세요</p>
@@ -199,45 +248,77 @@ export async function build({ sample = process.argv.includes('--sample') } = {})
 <div class="play-read" aria-live="polite">
 <p class="tag-guess" id="play-tag">어림 · 손가락으로 끌어 맞춘 반지름 ${R0}mm (잰 값 아님)</p>
 <p class="play-name" id="play-name">${esc(ex.name)}</p>
-<div class="pct num"><span id="play-pct">${c0.percent}</span>%<small> 화면에 닿음</small></div>
-<p class="small" id="play-say">위로 <b class="num">${c0.topReachMm}mm</b> / 화면 높이 ${ex.screen.h}mm · 맨 위 알림창 띠 <b class="num">${c0.topStrip}%</b> · 반대편 위 모서리 <b class="num">${c0.farTop}%</b></p>
+<div class="pct num"><span id="play-ok">${ok0}</span><span class="of">/${res0.length}</span><small>AI가 하시라던 일의 단추에 닿음</small></div>
+<p class="small" id="play-say">화면 넓이 <b class="num" id="play-pct">${c0.percent}%</b> 닿음 · 위로 <b class="num">${c0.topReachMm}mm</b> / 화면 높이 ${ex.screen.h}mm </p>
 <label class="small" for="play-r">엄지 반지름</label>
-<input id="play-r" type="range" min="30" max="140" step="1" value="${R0}">
+<input id="play-r" type="range" min="30" max="170" step="1" value="${R0}">
 <div class="seg" role="group" aria-label="쥐는 손"><button type="button" data-hand="left" aria-pressed="false">왼손</button><button type="button" data-hand="right" aria-pressed="true">오른손</button></div>
 </div>
 </div>
 <div class="play-phones" role="group" aria-label="AI가 효도폰으로 꼽은 폰 고르기">${touchList.slice(0, 7).map((p, i) => `<a href="${BASE}phones/${p.id}/" data-phone="${p.id}" aria-pressed="${i === 0}">${esc(p.name.replace(/^갤럭시 /, ''))}<span class="num">${p.mentions}/${p.trials}</span></a>`).join('')}</div>
 <p class="src"><span>폰과 숫자: AI 효도폰 답 ${esc(client.window)} ${ex.trials}번 중 이름이 나온 횟수</span> <span>출처</span> <a href="${esc(hyodo.url)}">GenRank.com ‘${esc(hyodo.text)}’</a> <span>치수: 제조사 공식 사양</span></p>
-<div class="btn-row"><a class="btn" href="${BASE}measure/">정밀하게 재기 · 동전 1개, 1분</a><a class="btn ghost" href="${BASE}measure/?who=%EC%97%84%EB%A7%88" data-send>엄마께 재기 링크 보내기</a></div>
+<div class="btn-row"><a class="btn" href="${BASE}measure/">정밀하게 재기 · 동전 1개, 1분</a><a class="btn ghost" href="${BASE}measure/?who=%EC%97%84%EB%A7%88" data-send="measure">엄마께 재기 링크 보내기</a></div>
+<div class="tasks" id="play-tasks">${taskListHtml(res0, client.tasks)}</div>
+<p class="src"><span>일과 AI가 쓴 말: AI 효도폰 답 ${T.answers}개(9주)에서 셈</span> <span>출처</span> <a href="${esc(hyodo.url)}">GenRank.com</a> <span>단추 자리: 안드로이드 기본 배치(<a href="${UI_SOURCE.url}">${UI_SOURCE.name}</a>) 어림, 앱마다 조금씩 다름</span></p>
 </section>`;
   }
+  const tapQ = id => {
+    const q = client.tapQuotes[id], t = TARGETS.find(x => x.id === id);
+    if (t.task === 'top') return `<span class="tq0">AI 효도폰 답 ${T.answers}개 중 알림창·화면 위쪽을 말한 답은 <b class="num">${client.tasks.top.n}</b>개. 그래도 카톡이 오면 여기를 내립니다.</span>`;
+    return q ? `<q>${esc(q.text)}</q> <span class="qw">${esc(q.who)} · ${esc(q.week)}</span>` : '';
+  };
+  const tapStatic = ex ? `
+<section class="tap" id="tap" aria-labelledby="tap-h">
+<h2 id="tap-h">엄마 손 시험 <span class="dim num">30초</span></h2>
+<p class="lead">AI가 효도폰 답에서 한 말을 하나씩 띄우고, 그 일을 할 때 누르는 단추를 <b id="tap-phone-name">${esc(ex.name)}</b> 화면의 <b>실제 크기·자리</b>에 놓습니다. 폰을 한 손으로 쥔 채 엄지로 눌러 주세요. ${TAP_MS / 1000}초 안에 못 누르면 ‘못 닿음’으로 남습니다.</p>
+<div class="tap-form">
+<label class="small">누구 손인가요 <input id="tap-who" type="text" maxlength="12" placeholder="엄마"></label>
+<label class="small">어느 폰 화면으로 <select id="tap-phone">${touchList.slice(0, 7).map((p, i) => `<option value="${p.id}"${i === 0 ? ' selected' : ''}>${esc(p.name.replace(/^갤럭시 /, ''))} (${p.mentions}/${p.trials})</option>`).join('')}</select></label>
+<div class="seg" role="group" aria-label="쥐는 손"><button type="button" data-tap-hand="left" aria-pressed="false">왼손</button><button type="button" data-tap-hand="right" aria-pressed="true">오른손</button></div>
+</div>
+<div id="tap-cal" class="tap-cal" hidden>
+<p class="small"><b>처음 한 번만: 화면 크기 맞추기.</b> 500원 동전을 화면에 올리고 주황 원이 동전과 딱 맞게 막대를 움직여 주세요. 단추를 실제 크기로 띄우는 데 씁니다.</p>
+<div class="coin-stage small-stage"><div id="tap-coin" class="coin"></div></div>
+<label for="tap-size" class="small">원 크기</label><input id="tap-size" type="range" aria-describedby="tap-ppm"><p class="small dim num" id="tap-ppm"></p>
+<div class="btn-row"><button class="btn" type="button" id="tap-cal-ok">딱 맞았어요</button><button class="btn ghost" type="button" id="tap-cal-skip">동전이 없어요 (크기 어림으로)</button></div>
+</div>
+<p id="tap-fit" class="tap-fit small" role="status" aria-live="polite">단추 ${ORDER.length}개, 한 개에 ${TAP_MS / 1000}초, 다 해도 ${Math.ceil(MAX_MS / 1000)}초 안에 끝납니다.</p>
+<div class="btn-row"><button class="btn" type="button" id="tap-start">한 손으로 쥐고 시작</button><a class="btn ghost" href="${BASE}?who=%EC%97%84%EB%A7%88#tap" data-send="tap">엄마께 시험 링크 보내기</a></div>
+<ol class="tap-list">${ORDER.map(id => { const t = TARGETS.find(x => x.id === id); return `<li data-t="${id}"><b>${esc(t.label)}</b> ${tapQ(id)}</li>`; }).join('')}</ol>
+<p class="small dim">눌린 단추만 ‘닿음’으로 셉니다. 단추 자리는 안드로이드 기본 배치(<a href="${UI_SOURCE.url}">${UI_SOURCE.name}</a>: 위 앱 막대 64dp, 아래 탐색 막대 80dp)로 잡은 어림이라 실제 앱과 몇 mm 다를 수 있습니다. 단추 크기는 최소 터치 영역 48dp(${BTN_MM.toFixed(1)}mm)입니다. 한 손으로만 눌렀는지, 다른 손이 거들었는지는 기계가 알 수 없습니다. 결과는 서버로 보내지 않습니다.</p>
+<p class="src"><span>AI가 한 말: AI 효도폰 답 ${T.answers}개(9주)에서 옮긴 구절</span> <span>출처</span> <a href="${esc(hyodo.url)}">GenRank.com ‘${esc(hyodo.text)}’</a> <span>치수: 제조사 공식 사양</span></p>
+</section>` : '';
   const chip = x => `${x.phoneId ? `<a href="${BASE}phones/${x.phoneId}/">${esc(x.name)}</a>` : `<a href="${esc(x.url)}">${esc(x.name)}</a>`}${x.folder ? ' <span class="dim">폴더</span>' : ''}`;
   add('', layout({
     ...common, route: '', og: 'home', page: 'home', nav: 'home',
     title: '엄마 엄지: AI가 권한 효도폰, 엄마 엄지는 어디까지 닿을까',
-    desc: `AI가 효도폰으로 꼽은 폰 화면 위를 손가락으로 끌어 엄지가 닿는 범위를 바로 어림하고, 500원 동전으로 정밀하게 재 가족끼리 겹쳐 봅니다. AI 효도폰 답 ${T.answers}개 중 ${T.screen}개가 큰 화면을 칭찬했습니다(출처 GenRank.com).`,
+    desc: `AI 효도폰 답 ${T.answers}개 중 ${client.tasks.kakao.n}개가 카카오톡을 하시라고 했습니다. AI가 꼽은 폰 화면의 실제 크기·자리에 카톡 뒤로·유튜브 검색 단추를 띄워, 엄마가 한 손 엄지로 30초 동안 눌러 봅니다(출처 GenRank.com).`,
     jsonld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: '엄마 엄지', applicationCategory: 'UtilitiesApplication', operatingSystem: 'Web', inLanguage: 'ko', url: ORIGIN + BASE, description: '부모님 효도폰을 고르기 전에 엄지가 닿는 범위를 재고 AI가 꼽은 폰 화면에 겹쳐 보는 도구' },
     body: `
 <p class="dday" data-dday>설 연휴 2027년 2월 6일(토)~9일(화)</p>
-<h1>AI가 권한 큰 화면, <em>엄마 엄지</em>는 어디까지 닿을까</h1>
-${playStatic}
+<h1>AI는 이 폰으로 카톡 하시라는데, <em>엄마 엄지</em>는 닿을까</h1>
+${tapStatic}
+${EVIDENCE_SHORT}
 
 <section class="slip" aria-labelledby="h-week">
 <h2 id="h-week">이번 주 AI 효도폰 답에서 바뀐 것</h2>
 <p class="src"><span>${esc(kDate(wd.latest))} 시작 주 답 ${wd.answers.latest || 0}개를 ${esc(short(wd.prev))} 시작 주 답 ${wd.answers.prev || 0}개와 견줌</span> <span>출처</span> <a href="${esc(hyodo?.url || '')}">GenRank.com 질문 페이지</a></p>
 <p><b>새로 이름이 나온 폰</b> ${wd.added.length ? wd.added.slice(0, 10).map(chip).join(', ') : '없음'}</p>
 <p><b>이번 주에 빠진 폰</b> ${wd.dropped.length ? wd.dropped.slice(0, 8).map(chip).join(', ') : '없음'}</p>
+<p class="week-status" id="week-status" role="status" aria-live="polite">이 화면은 ${esc(kDate(wd.latest))} 시작 주 측정으로 만들었습니다.</p>
 <h3>우리 가족 엄지로 보면</h3>
 <div id="family"><p class="small dim">엄마·아빠·내 엄지를 한 번 재 두면, 매주 AI가 새로 꼽은 폰에 닿는 비율이 여기서 바로 계산됩니다. 측정값은 이 기기에만 저장됩니다.</p></div>
 </section>
 
 <section class="slip ruler" aria-labelledby="h-gap">
 <h2 id="h-gap">AI 답에서 찾은 것</h2>
-<div class="big-number num">${ts.under65}<small> / ${ts.named}번</small></div>
-<p>9주 동안 AI 효도폰 답에서 이름이 나온 터치폰(제조사 치수를 확인한 모델만) <b>${ts.named}번 가운데 6.5형보다 작은 화면은 ${ts.under65}번</b>이었습니다. 작은 쪽으로는 폴더폰이 꼽혔고, 답 ${T.answers}개 중 <b>${folderAns}개</b>가 폴더폰을 함께 꼽았습니다. 큰 화면 칭찬은 ${T.screen}개, 한 손 조작 모드 안내는 ${T.onehandmode}개였습니다.</p>
+<div class="big-number num">${client.tasks.top.n}<small> / ${T.answers}개</small></div>
+<p>AI 효도폰 답 ${T.answers}개 중 <b>${client.tasks.kakao.n}개가 카카오톡</b>, ${client.tasks.youtube.n}개가 유튜브, ${client.tasks.videocall.n}개가 영상통화를 하시라고 했습니다${otherKakao.length ? ` (같은 기간 ‘${esc(otherKakao[0].text)}’ 답에서 카카오톡은 ${otherKakao[0].total}개 중 ${otherKakao[0].n}개)` : ''}. 그런데 두 앱의 뒤로·검색 단추가 있는 <b>화면 위쪽이나 알림창, 한 손 조작 모드를 말한 답은 ${client.tasks.top.n}개, ${T.onehandmode}개</b>였습니다.</p>
+<p>AI가 가장 많이 꼽은 ${esc(ex?.name || '')}에서 그 단추들은 오른손으로 쥔 아래 모서리에서 ${topD.length ? `${Math.min(...topD)}~${Math.max(...topD)}mm` : ''} 떨어져 있습니다. 엄지가 그만큼 뻗는지는 재 봐야 압니다.</p>
 ${hyodo ? srcLine(hyodo) : ''}
 <p class="small"><a href="${BASE}finding/">다른 질문에서는 작은 화면도 나왔는지, AI마다 어땠는지</a></p>
 </section>
+${playStatic}
 
 <h2>AI가 효도폰으로 이름을 꼽은 폰</h2>
 <p class="dim small">최근 4주(${esc(client.window)}) AI 답 ${hy.list[0]?.trials ?? 0}번 가운데 이름이 나온 횟수. 숫자를 누르면 GenRank.com의 그 폰 페이지로 갑니다.</p>
@@ -419,6 +500,13 @@ ${others.length ? `<p class="small dim">그 밖에 나온 이름: ${others.slice
 <p class="small">효도폰 질문에서 큰 화면 칭찬은 ${pct(T.screen, T.answers)}%로 다섯 질문 중 높은 편이고, 화면 크기 숫자(6.5인치 같은)를 적은 답도 ${T.screenspec}개였습니다. 한 손 얘기 ${T.onehand}개는 대부분 ‘폴더폰이 한 손에 쏙 들어온다’, ‘손이 작으면 매장에서 쥐어 보라’는 내용이었습니다. 판정은 낱말 규칙으로 했고, 규칙은 <a href="${BASE}method/">방법</a>에 있습니다.</p>
 </section>
 
+<section class="slip wide-table" id="tasks"><h2>AI가 엄마께 하시라던 일, 그리고 말하지 않은 것</h2>
+<p class="small">AI 답 원문에서 낱말 규칙(src/flags.mjs TASK_RULES)으로 셌습니다. ‘화면 위쪽’은 화면 상단·알림창·뒤로 단추·상태 표시줄을 말한 답입니다.</p>
+<div class="table-scroll"><table><thead><tr><th>질문</th><th>답</th><th>카카오톡</th><th>유튜브</th><th>영상통화</th><th>화면 위쪽</th><th>한 손 조작 모드</th></tr></thead><tbody>${phoneQs.filter(q => q.task_totals).map(q => `<tr><td><a href="${BASE}q/${q.slug}/">${esc(q.text)}</a> <a class="small" href="${esc(q.url)}">GenRank.com</a></td><td class="num">${q.totals.answers}</td><td class="num">${q.task_totals.kakao}</td><td class="num">${q.task_totals.youtube}</td><td class="num">${q.task_totals.videocall}</td><td class="num">${q.task_totals.top}</td><td class="num">${q.totals.onehandmode}</td></tr>`).join('')}</tbody></table></div>
+<p class="src"><span>출처</span> <a href="${esc(data.category?.url || '')}">GenRank.com ‘${esc(data.category?.name || '')}’ 질문</a> <span>${esc(short(hyodo?.first_week))}~${esc(short(latest))} 시작 주, 9주</span></p>
+<p class="small">효도폰 질문에서만 카카오톡·유튜브·영상통화가 답 대부분에 나옵니다. 그 일을 할 때 누르는 뒤로·검색 단추와 알림창은 화면 맨 위에 있는데, 그 자리나 한 손으로 위쪽을 내리는 기능을 말한 답은 어느 질문에도 없었습니다. 효도폰 답 가운데 큰 화면이 한 손으로 쓰기 불편할 수 있다고 쓴 답은 1개였습니다(AI 에이전트가 원문을 다시 읽어 확인). 단추 자리는 안드로이드 기본 배치(<a href="${UI_SOURCE.url}">${UI_SOURCE.name}</a>: 위 앱 막대 64dp, 아래 탐색 막대 80dp) 기준 어림이며 앱마다 조금씩 다릅니다.</p>
+</section>
+
 <section class="slip" id="small"><h2>효도폰 답에는 작은 터치폰이 없었습니다</h2>
 <p class="small">AI 답에서 이름이 나온 폰 가운데 제조사 치수를 확인한 ${specs.phones.length}개 모델만 셌습니다. 확인 못 한 이름은 빼서, 횟수는 실제보다 적습니다.</p>
 <div class="table-scroll"><table><thead><tr><th>질문</th><th>터치폰 이름</th><th>가장 작은 화면</th><th>6.5형 미만</th></tr></thead><tbody>${phoneQs.map(q => { const t = touchSizeSummary(q, data, match); return `<tr><td><a href="${BASE}q/${q.slug}/">${esc(q.text)}</a></td><td class="num">${t.named}번</td><td class="num">${t.minDiag ?? '-'}형</td><td class="num">${t.under65}번</td></tr>`; }).join('')}</tbody></table></div>
@@ -467,10 +555,14 @@ ${others.length ? `<p class="small dim">그 밖에 나온 이름: ${others.slice
 <p class="src"><span>출처</span> <a href="https://www.genrank.com/ko-kr">GenRank.com</a> <a href="${esc(data.category?.url || 'https://www.genrank.com/ko-kr')}">분류 페이지</a></p>
 </section>
 <section class="slip"><h2>판정 규칙</h2>
-<p class="small">답 하나에 아래 낱말이 한 번이라도 있으면 그 답을 셉니다. 사람이 효도폰 답 63개를 다 읽어 ‘큰 화면’ 판정 58개 가운데 부정 문맥(‘화면이 크지 않다’ 같은)으로 잘못 센 답이 없음을 확인했습니다.</p>
+<p class="small">답 하나에 아래 낱말이 한 번이라도 있으면 그 답을 셉니다. AI 에이전트가 효도폰 답 63개 원문을 다시 읽어 ‘큰 화면’ 판정 58개 가운데 부정 문맥(‘화면이 크지 않다’ 같은)으로 잘못 센 답이 없음을 확인했습니다.</p>
 <ul class="small"><li><b>큰 화면 칭찬</b>: 대화면, 큰 화면, 넓은 화면, 시원한 화면, 화면이 크다·넓다·시원하다, 화면 크기가 크다·넉넉하다</li><li><b>화면 숫자</b>: 5.0~7.9인치·형 표기</li><li><b>한 손 얘기</b>: 한 손으로·한 손에, 손에 쥐다·잡다·들어오다, 그립감, 손이 작다, 손 크기, 컴팩트, 작은 폰·크기, 크기가 부담, 너무 크다</li><li><b>한 손 조작 모드</b>: 한 손 모드, 한 손 조작 모드, 원핸드 모드, 간편 접근, Reachability, One-handed mode</li></ul>
 </section>
-<section class="slip"><h2>엄지 범위 재기와 오차</h2>
+<section class="slip"><h2>엄마 손 시험의 방법과 한계</h2>
+<ol class="small"><li>AI가 가장 많이 꼽은 폰(고를 수 있음)의 화면 mm를 지금 폰 화면에 그립니다. 쥔 쪽 아래 모서리를 맞춥니다. 1mm가 몇 픽셀인지는 500원 동전으로 맞추고, 맞추지 않으면 1 CSS 픽셀 = 1/160인치로 어림해 결과에 ‘크기 어림’이라고 적습니다.</li><li>단추 ${ORDER.length}개를 쥔 손에서 가까운 것부터 하나씩, 한 개에 ${TAP_MS / 1000}초 띄웁니다. 단추 안을 누르면 ‘닿음’, 시간이 지나거나 ‘못 닿아요’를 누르면 ‘못 닿음’입니다. 거리나 계산으로 ‘닿음’을 매기지 않습니다.</li><li>지금 폰 화면이 고른 폰 화면보다 작으면 그 폰의 맨 위·맨 옆 단추가 화면 밖으로 나갑니다. 그 단추는 ‘시험 못 함’으로 남기고 범위 안 단추만 시험합니다.</li><li>단추 자리는 안드로이드 기본 배치(<a href="${UI_SOURCE.url}">${UI_SOURCE.name}</a>) 어림이고, 크기는 최소 터치 영역 48dp(${BTN_MM.toFixed(1)}mm)입니다. 실제 카카오톡·유튜브와 몇 mm 다를 수 있습니다.</li><li>한 손으로만 눌렀는지, 다른 손이 거들었는지, 폰을 고쳐 쥐었는지는 기계가 알 수 없습니다. 폰 두께·무게·모서리 모양도 반영하지 않습니다.</li><li>아이폰처럼 전체 화면이 안 되는 브라우저에서는 아래 도구 막대 높이만큼 단추가 위로 올라가 실제보다 어렵게 나옵니다. 결과에 표시합니다.</li></ol>
+</section>
+${EVIDENCE_FULL}
+<section class="slip"><h2>보조: 엄지 범위 재기와 오차</h2>
 <ol class="small"><li>500원 동전(지름 26.5mm, 한국은행) 또는 카드 긴 변(85.6mm, ISO/IEC 7810)에 원·네모를 맞춰 화면 1mm가 몇 CSS 픽셀인지 정합니다. 막대 한 칸을 잘못 맞추면 약 1~2% 달라집니다.</li><li>엄지로 쓴 모든 점을 쥔 쪽 아래 모서리 기준 mm로 바꾸고, 0°~90°를 5° 간격 19칸으로 나눠 칸마다 가장 먼 거리를 남깁니다.</li><li>브라우저 주소창·도구 막대 때문에 보이는 화면 아래 끝이 실제 화면 끝보다 위에 있을 수 있어, 전체 화면이 안 되는 기기는 그 높이를 어림해 더합니다(추정, ±5mm).</li><li>재는 폰 화면 밖까지는 잴 수 없어, 큰 폰에서 실제로는 더 닿을 수 있습니다(과소평가 쪽 오차).</li><li>다른 폰에 겹칠 때는 같은 자세로 쥐고 화면 아래 모서리를 맞췄다고 가정합니다. 폰 두께·무게·모서리 모양은 반영하지 않습니다.</li><li>‘대신 재기’는 손 길이 가운데값 비율만큼 범위가 늘거나 준다고 가정한 추정입니다.</li></ol>
 <p class="small">결과는 ‘쓸 수 없다’가 아니라 ‘이 자세에서 여기까지 닿았다’는 기록입니다.</p>
 </section>
@@ -501,6 +593,10 @@ ${others.length ? `<p class="small dim">그 밖에 나온 이름: ${others.slice
   await fs.copyFile(path.join(ROOT, 'site-src/style.css'), path.join(OUT, 'assets/style.css'));
   await fs.copyFile(path.join(ROOT, 'site-src/app.js'), path.join(OUT, 'assets/app.js'));
   await fs.copyFile(path.join(ROOT, 'src/reach.mjs'), path.join(OUT, 'assets/reach.mjs'));
+  await fs.copyFile(path.join(ROOT, 'src/targets.mjs'), path.join(OUT, 'assets/targets.mjs'));
+  await fs.copyFile(path.join(ROOT, 'src/taptest.mjs'), path.join(OUT, 'assets/taptest.mjs'));
+  await fs.mkdir(path.join(OUT, 'data'), { recursive: true });
+  await fs.writeFile(path.join(OUT, 'data/week.json'), JSON.stringify(weekJson));
   await fs.writeFile(path.join(OUT, 'favicon.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#1d3a2c"/><rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="none" stroke="#f3ecd9" stroke-width="1.8"/><path d="M18 21.5 A11 11 0 0 1 7 10.5" fill="none" stroke="#ff7a1a" stroke-width="2.2"/></svg>`);
   const ogDir = path.join(ROOT, 'site-src/og');
   try { await fs.cp(ogDir, path.join(OUT, 'og'), { recursive: true }); } catch { /* og 이미지는 tools/make-og.mjs */ }
