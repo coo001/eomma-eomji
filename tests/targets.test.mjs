@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TARGETS, DP_MM, targetPoint, reachTargets, marksSvg, taskListHtml } from '../src/targets.mjs';
-import { tasksOf, phraseFor, TASK_RULES } from '../src/flags.mjs';
+import { tasksOf, phraseFor, sentenceFor, TASK_RULES } from '../src/flags.mjs';
 
 const A37 = { w: 71.3, h: 154.5 };
 
@@ -46,4 +46,10 @@ test('AI 답에서 일 세기: 카톡·유튜브·영상통화·화면 위쪽', 
   assert.deepEqual(tasksOf('약 복용 알림 앱이 있습니다'), []);
   const ph = phraseFor('가격도 좋습니다. 카카오톡, 유튜브 등 가벼운 용도로 쓰시기에 충분합니다.', TASK_RULES.kakao);
   assert.ok(ph && ph.length <= 62 && ph.includes('카카오톡'));
+});
+
+test('AI 말은 자르지 않은 문장을 먼저 고른다', () => {
+  const s = sentenceFor('- 카톡·유튜브 필수\n부모님이 카톡·사진도 쓰신다면 A 시리즈를 추천해요. 더 알려 주세요.', TASK_RULES.kakao);
+  assert.equal(s, '부모님이 카톡·사진도 쓰신다면 A 시리즈를 추천해요.');
+  assert.equal(sentenceFor('카톡 위주', TASK_RULES.kakao), null);
 });

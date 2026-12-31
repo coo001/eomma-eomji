@@ -1,7 +1,7 @@
 // 엄마 엄지: 화면에서 엄지 범위를 재고, AI가 꼽은 폰 화면 위에 겹쳐 본다.
 // 첫 HTML에 내용이 다 있고, 이 스크립트는 측정·겹쳐 보기만 맡는다. 바깥 요청 없음.
 import { TARGETS, targetPoint, reachTargets, marksSvg, taskListHtml } from './targets.mjs';
-import { ORDER, TAP_MS, GAP_MS, MAX_MS, BTN_MM, DEFAULT_PPM, placeTargets, fitCheck, encodeTap, decodeTap, summarizeTap, tapQuery, readTapQuery } from './taptest.mjs';
+import { ORDER, TAP_MS, GAP_MS, MAX_MS, BTN_MM, guessPpm, placeTargets, fitCheck, encodeTap, decodeTap, summarizeTap, tapQuery, readTapQuery } from './taptest.mjs';
 import { toMm, guessHand, envelope, coverage, scaleEnvelope, encodeEnvelope, decodeEnvelope, envelopePath, radiusAt, COIN_500_MM, CARD_MM } from './reach.mjs';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -495,7 +495,7 @@ function tapHome() {
   const all = DATA.phones.filter(p => p.kind !== 'folder');
   const st = { hand: 'right', id: $('#tap-phone').value || all[0]?.id };
   const saved = savedPpm();
-  let ppm = saved?.ppm || DEFAULT_PPM, calibrated = !!saved;
+  let ppm = saved?.ppm || guessPpm({ ua: navigator.userAgent, w: screen.width, h: screen.height }), calibrated = !!saved;
   const preset = params.get('who'); if (preset) $('#tap-who').value = preset.slice(0, 12);
   const cal = $('#tap-cal'), coin = $('#tap-coin'), sl = $('#tap-size');
   const drawCoin = () => { const px = Math.round(ppm * COIN_500_MM); coin.style.width = coin.style.height = `${px}px`; $('#tap-ppm').textContent = `1mm = ${ppm.toFixed(2)}px`; };
@@ -512,7 +512,7 @@ function tapHome() {
     const p = ph(), v = viewNow(), fc = fitCheck(p.screen, v, st.hand);
     $('#tap-phone-name').textContent = p.name;
     const start = $('#tap-start');
-    const sizeNote = calibrated || !coarse ? '' : ' 화면 크기를 동전으로 맞추지 않아 크기는 어림입니다.';
+    const sizeNote = calibrated || !coarse ? '' : /Android/.test(navigator.userAgent) ? ' 동전으로 맞추지 않아 지금 폰을 흔한 6.7형으로 보고 어림했습니다. 더 작은 폰이면 동전으로 맞춰 주세요.' : ' 화면 크기를 동전으로 맞추지 않아 크기는 어림입니다.';
     const pcNote = '';
     let msg;
     if (!coarse) { msg = `지금 기기는 손에 쥐는 폰이 아닌 것 같습니다. 폰에서 열면 ${esc(p.name)} 화면을 실제 크기로 그려 시험합니다. 여기서는 마우스로 흐름만 볼 수 있습니다(이 창에 들어오는 단추 ${fc.testable}개).`; start.textContent = '흐름만 보기'; start.disabled = fc.testable === 0; }

@@ -69,3 +69,12 @@ export function phraseFor(text, re, max = 60) {
   }
   return null;
 }
+
+// 정해진 낱말이 든 완결 문장(60자 안쪽, '요.'·'다.'로 끝남). 자르지 않은 문장이 있으면 구절보다 먼저 쓴다.
+export function sentenceFor(text, re, max = 60) {
+  const all = String(text || '').replace(/[*#>`_]/g, '').split(/\n+/)
+    .flatMap(l => l.trim().replace(/^[-•\d.)\s]+(?=[가-힣A-Za-z])/, '').split(/(?<=[.!?。])\s+/))
+    .map(s => s.replace(/\s*\[\d+\]\s*$/, '').trim())
+    .filter(s => s.length >= 16 && s.length <= max && re.test(s) && /^[가-힣A-Za-z0-9]/.test(s) && /(요|다)\.$/.test(s));
+  return all.sort((a, b) => /부모님|어르신|큰 화면/.test(b) - /부모님|어르신|큰 화면/.test(a))[0] || null;
+}

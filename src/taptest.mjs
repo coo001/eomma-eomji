@@ -9,7 +9,16 @@ export const TAP_MS = 4000;        // 단추 하나에 주는 시간
 export const GAP_MS = 450;         // 단추 사이 쉬는 틈
 export const BTN_DP = 48;          // 머티리얼 디자인 최소 터치 영역 48dp
 export const BTN_MM = BTN_DP * DP_MM; // 7.62mm
-export const DEFAULT_PPM = 160 / 25.4; // 동전으로 맞추기 전 어림: 1 CSS px ≈ 1dp(1/160인치)
+export const DEFAULT_PPM = 160 / 25.4; // 폰인지 모를 때 어림: 1 CSS px ≈ 1dp(1/160인치)
+export const COMMON_PHONE_W = 71.3; // 요즘 6.7형 안드로이드 폰(갤럭시 A37 5G) 화면 폭(mm)
+// 동전으로 맞추기 전 어림. 안드로이드 폰은 화면 배율 설정에 따라 CSS 폭이 360~412px로 달라 1dp=1/160인치가 맞지 않는다.
+// 그래서 흔한 6.7형 폭으로 보고 나눈다(작은 폰이면 실제보다 크게 어림됨). 아이폰은 460ppi 3배 화면 기준.
+export function guessPpm({ ua = '', w = 0, h = 0 } = {}) {
+  const short = Math.min(w, h);
+  if (/iPhone/.test(ua)) return 460 / 3 / 25.4;
+  if (/Android/.test(ua) && short >= 320 && short <= 480) return short / COMMON_PHONE_W;
+  return DEFAULT_PPM;
+}
 
 // 쥔 손 엄지에서 가까운 단추부터 먼 단추 순서. 쉬운 것으로 손을 풀고 위로 올라간다.
 export const ORDER = ['kakao-send', 'videocall-end', 'yt-home', 'yt-search', 'kakao-back', 'notif'];
@@ -29,7 +38,8 @@ export function placeTargets(screen, view, hand = 'right') {
     // 화면 가장자리에 붙은 단추(알림창)는 원이 그 폰 화면 안에 들어오도록 민다
     const px = Math.min(Math.max(p.x, r), screen.w - r), py = Math.min(Math.max(p.y, r), screen.h - r);
     const x = ox + px, y = oy + py;
-    const inside = x - r >= -0.01 && x + r <= view.w + 0.01 && y - r >= -0.01 && y + r <= view.h + 0.01;
+    const T = 1; // 1mm까지는 화면 크기 반올림 차이로 본다(아래 fitCheck의 smaller와 같은 기준)
+    const inside = x - r >= -T && x + r <= view.w + T && y - r >= -T && y + r <= view.h + T;
     const gx = hand === 'right' ? screen.w - px : px, gy = screen.h - py;
     return { ...t, x, y, r, inside, dist: Math.round(Math.hypot(gx, gy)) };
   });

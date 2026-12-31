@@ -1,7 +1,7 @@
 // data/raw (API 응답 그대로) -> data/derived/genrank.json (화면에 쓰는 수치와 짧은 구절만)
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { flagsOf, screenPhrase, tasksOf, phraseFor, TASK_RULES } from './flags.mjs';
+import { flagsOf, screenPhrase, tasksOf, phraseFor, sentenceFor, TASK_RULES } from './flags.mjs';
 
 const SITE = 'https://www.genrank.com/ko-kr';
 export const grUrl = {
@@ -78,8 +78,9 @@ export function derive(raws, { sample = false } = {}) {
         wk.answers.push({ model_id: a.model_id, measured_at: a.measured_at, entity_ids: ids, flags: Object.keys(f).filter(k => f[k]), tasks });
         for (const k of tasks) {
           if (k === 'top') continue;
-          const ph = phraseFor(a.response_text, TASK_RULES[k]);
-          if (ph) taskQuotes.push({ q: q.slug, week: w, model_id: a.model_id, task: k, text: ph });
+          const whole = sentenceFor(a.response_text, TASK_RULES[k]);
+          const ph = whole || phraseFor(a.response_text, TASK_RULES[k]);
+          if (ph) taskQuotes.push({ q: q.slug, week: w, model_id: a.model_id, task: k, text: ph, ...(whole ? { whole: true } : {}) });
         }
         if (f.screen) {
           const phrase = screenPhrase(a.response_text);

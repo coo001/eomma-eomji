@@ -312,3 +312,5 @@ details ol { margin: 6px 0 4px; padding-left: 22px; font-size: 15px; }
 .tap-btn.on, .tap-btn.hit, .tap-btn.miss { display: grid; place-items: center; }
 .tap-btn.hit { background: var(--orange); color: var(--ink); }
 .tap-btn.miss { border-color: var(--cream-dim); background: transparent; box-shadow: none; }
+
+[hidden] { display: none !important; }

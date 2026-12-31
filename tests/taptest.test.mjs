@@ -78,3 +78,14 @@ test('첫 화면 HTML: 손 시험이 놀이판보다 먼저, 단추마다 AI 말
   assert.doesNotMatch(m, /사람이 효도폰 답 63개를 다 읽어/);
   await fs.rm('tmp-test-site-tap', { recursive: true, force: true });
 });
+
+test('동전 없이 어림: 안드로이드 6.7형은 단추 6개를 모두 띄우고, 폭 설정이 달라도 같다', async () => {
+  const { guessPpm, fitCheck: fit, DEFAULT_PPM: D } = await import('../src/taptest.mjs');
+  const a37 = { w: 71.3, h: 154.5 };
+  for (const [w, h] of [[360, 800], [384, 832], [412, 915]]) {
+    const ppm = guessPpm({ ua: 'Mozilla/5.0 (Linux; Android 16; SM-A376N)', w, h });
+    assert.equal(fit(a37, { w: w / ppm, h: h / ppm }, 'right').testable, 6);
+  }
+  assert.ok(Math.abs(guessPpm({ ua: 'iPhone', w: 402, h: 874 }) - 6.04) < 0.01);
+  assert.equal(guessPpm({ ua: 'Macintosh', w: 1440, h: 900 }), D);
+});

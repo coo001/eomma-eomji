@@ -196,17 +196,19 @@ export async function build({ sample = process.argv.includes('--sample') } = {})
   // AI가 하시라던 일: 일마다 답 수와 AI가 쓴 짧은 말 하나 (최신 주부터)
   const TASK_NAMES = { kakao: '카카오톡', youtube: '유튜브', videocall: '영상통화', top: '화면 맨 위' };
   const TT = hyodo?.task_totals || {};
-  const quoteScore = x => (/(쓰시|하시|보시|즐기|편하|편리|이용|사용|자주)/.test(x.text) ? 3 : 0) - (/폴더|아이폰/.test(x.text) ? 4 : 0) - (x.text.startsWith('…') ? 1 : 0) + (x.text.length >= 24 ? 1 : 0);
+  // 자르지 않은 문장, 시험하는 폰을 말한 문장을 먼저. 되묻는 문장이나 다른 폰만 말한 문장은 뒤로 보낸다.
+  const quoteScore = x => (x.whole ? 6 : 0) + (/A37/.test(x.text) ? 4 : /A\d{2}/.test(x.text) ? -3 : 0) - (/(달라집|좁히|좁혀|알려|한 자료|불편|아니라|버튼|키패드|성능이고)/.test(x.text) ? 8 : 0) + (/(쓰시|하시|보시|즐기|편하|편리|이용|사용|자주)/.test(x.text) ? 3 : 0) - (/폴더|아이폰/.test(x.text) ? 4 : 0) - (x.text.startsWith('…') ? 1 : 0) + (x.text.length >= 24 ? 1 : 0);
   const quotesFor = k => (data.task_quotes || []).filter(x => x.q === hyodo?.slug && x.task === k).map(x => ({ ...x, text: x.text.replace(/\\([()[\]])/g, '$1').replace(/\s*\[\d+\]/g, '').replace(/\s*\[\d*…?$/, '…').trim() })).sort((a, b) => quoteScore(b) - quoteScore(a) || b.week.localeCompare(a.week));
   const quoteOf = pick => pick ? { text: pick.text, who: `${modelName(pick.model_id)} 효도폰 답 일부`, week: `${short(pick.week)} 시작 주` } : null;
   client.tasks = Object.fromEntries(Object.keys(TASK_NAMES).map(k => [k, { name: TASK_NAMES[k], n: TT[k] || 0, total: T.answers, quote: quoteOf(quotesFor(k)[0]) }]));
   client.targets = TARGETS;
-  // 손 시험: 단추마다 AI가 실제로 쓴 말 하나. 같은 일(카카오톡)의 단추 둘은 서로 다른 답에서 고른다.
-  const usedQ = {};
+  // 손 시험: 단추마다 AI가 실제로 쓴 말 하나. 단추마다 서로 다른 문장을 고른다.
+  const usedQ = new Set();
   client.tapQuotes = Object.fromEntries(ORDER.map(id => {
     const t = TARGETS.find(x => x.id === id), list = quotesFor(t.task);
-    const i = usedQ[t.task] = (usedQ[t.task] ?? -1) + 1;
-    return [id, quoteOf(list[i] || list[0])];
+    const pick = list.find(x => !usedQ.has(x.text)) || list[0];
+    if (pick) usedQ.add(pick.text);
+    return [id, quoteOf(pick)];
   }));
   const otherKakao = phoneQs.filter(q => q !== hyodo && q.task_totals).map(q => ({ text: q.text, slug: q.slug, n: q.task_totals.kakao, total: q.totals.answers }));
   const common = { data: { ...data, client }, sample: data.sample, latest };
