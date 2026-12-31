@@ -9,6 +9,8 @@ const DATA = JSON.parse($('#ee-data')?.textContent || '{}');
 const BASE = DATA.base || '/';
 const page = document.body.dataset.page;
 const params = new URLSearchParams(location.search);
+// 정적 HTML의 <template id="t-...">에 적어 둔 안내 문구를 꺼내 {이름} 자리를 채운다
+const tpl = (id, v = {}) => { const t = document.getElementById(id); return t ? t.innerHTML.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))) : ''; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- 저장 (이 기기 안에서만) ----------
@@ -113,7 +115,7 @@ function figSvg(ph, layers, { scale = 2.2, mark = true, targets = null } = {}) {
 // 대표 폰 하나는 크게(AI가 쓴 화면 칭찬과 나란히, 두 번째 사람도 겹침), 나머지는 한 줄씩.
 function renderFit(listEl, phones, people) {
   if (!phones.length) {
-    listEl.innerHTML = `<li class="state"><b>이번 주에는 겹쳐 볼 폰이 없습니다.</b><br>AI 답에서 이름이 나온 폰 가운데 제조사 치수를 확인한 폰이 없을 때 이렇게 보입니다(site-src/app.js renderFit). <a href="${BASE}method/">방법</a>에서 치수 표를 볼 수 있습니다.</li>`;
+    listEl.innerHTML = `<li class="state">${tpl('t-res-empty')}</li>`;
     return;
   }
   const [a, b] = people;
@@ -217,10 +219,10 @@ async function pageResult() {
   const tap = readTapQuery(params);
   if (tap && !params.get('state')) { pageTapResult(tap); return; }
   const state = params.get('state');
-  if (state === 'slow') { box.innerHTML = '<p class="dim">결과를 그리는 중입니다</p><div class="skeleton"></div><div class="skeleton"></div>'; await new Promise(r => setTimeout(r, 2500)); }
+  if (state === 'slow') { box.innerHTML = tpl('t-res-slow'); await new Promise(r => setTimeout(r, 2500)); }
   const dec = state === 'error' ? null : decodeEnvelope(params.get('m') || '');
   if (!dec) {
-    box.innerHTML = `<div class="state err"><b>측정 링크를 읽지 못했습니다.</b><p>링크가 중간에 잘렸거나 글자가 바뀐 것 같습니다. 받은 링크를 통째로 다시 열어 보시거나, 새로 재 주세요.</p><div class="btn-row"><a class="btn" href="${BASE}measure/">새로 재기</a></div></div>`;
+    box.innerHTML = tpl('t-res-error');
     document.querySelectorAll('.after-result').forEach(e => { e.hidden = true; });
     return;
   }
@@ -290,7 +292,7 @@ async function checkWeek() {
   const test = params.get('week');
   const url = test === 'fail' ? `${BASE}data/no-such-week.json` : `${BASE}data/week.json?t=${Date.now()}`;
   const ctl = new AbortController();
-  const slow = setTimeout(() => { box.textContent = '최신 측정 주를 확인하는 데 오래 걸리고 있습니다. 아래 숫자는 ' + kDay(mine) + ' 시작 주 기준입니다.'; box.dataset.state = 'slow'; }, 3000);
+  const slow = setTimeout(() => { box.innerHTML = tpl('t-week-slow', { week: kDay(mine) }); box.dataset.state = 'slow'; }, 3000);
   const stop = setTimeout(() => ctl.abort(), 10000);
   try {
     if (test === 'slow') await new Promise(r => setTimeout(r, 3600));
@@ -298,12 +300,12 @@ async function checkWeek() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const j = await res.json();
     if (j.latest_week && j.latest_week > mine) {
-      box.innerHTML = `새 측정 주(${esc(kDay(j.latest_week))} 시작)가 나왔습니다. <button type="button" id="week-reload">새로 고침</button>`;
+      box.innerHTML = tpl('t-week-newer', { week: kDay(j.latest_week) });
       box.dataset.state = 'newer';
       $('#week-reload').addEventListener('click', () => location.reload());
-    } else { box.textContent = `${kDay(mine)} 시작 주가 지금 나온 가장 최근 측정입니다.`; box.dataset.state = 'ok'; }
+    } else { box.innerHTML = tpl('t-week-ok', { week: kDay(mine) }); box.dataset.state = 'ok'; }
   } catch (e) {
-    box.innerHTML = `최신 측정 주를 확인하지 못했습니다${e.name === 'AbortError' ? '(10초 넘게 응답 없음)' : ''}. 아래 숫자는 ${esc(kDay(mine))} 시작 주 기준입니다. <button type="button" id="week-retry">다시 확인</button>`;
+    box.innerHTML = tpl('t-week-fail', { week: kDay(mine), why: e.name === 'AbortError' ? '(10초 넘게 응답 없음)' : '' });
     box.dataset.state = 'error';
     $('#week-retry').addEventListener('click', () => { params.delete('week'); box.textContent = '다시 확인하는 중입니다'; checkWeek(); });
   } finally { clearTimeout(slow); clearTimeout(stop); }
@@ -484,10 +486,11 @@ const savedTaps = () => (store.get('ee.t') || []).filter(x => decodeTap(x.t));
 function rememberTap(x) { const l = savedTaps().filter(y => y.w !== x.w); l.unshift(x); store.set('ee.t', l.slice(0, 4)); }
 const tapUrl = o => `${BASE}r/?${tapQuery(o)}`;
 const mmTxt = v => (Math.round(v * 10) / 10).toFixed(1);
-function tapQuoteHtml(id) {
+const grSrc = when => `<a class="gr-src" href="${esc(DATA.qUrl)}">출처: GenRank.com ‘${esc(DATA.qText)}’, ${esc(when)}</a>`;
+function tapQuoteHtml(id, { link = true } = {}) {
   const t = TARGETS.find(x => x.id === id), q = (DATA.tapQuotes || {})[id], tk = DATA.tasks || {};
-  if (t.task === 'top') return `<span class="tq0">AI 효도폰 답 ${tk.top?.total ?? ''}개 중 알림창·화면 위쪽을 말한 답은 ${tk.top?.n ?? 0}개였습니다. 그래도 카톡이 오면 여기를 내립니다.</span>`;
-  return q ? `<q>${esc(q.text)}</q><span class="qw">${esc(q.who)} · ${esc(q.week)}</span>` : '';
+  if (t.task === 'top') return `<span class="tq0">AI 효도폰 답 ${tk.top?.total ?? ''}개 중 알림창·화면 위쪽을 말한 답은 ${tk.top?.n ?? 0}개였습니다. 그래도 카톡이 오면 여기를 내립니다.</span>${link ? `<span class="qw">${grSrc(DATA.window)}</span>` : ''}`;
+  return q ? `<q>${esc(q.text)}</q><span class="qw">${esc(q.who)} · ${link ? grSrc(q.week) : esc(q.week)}</span>` : '';
 }
 
 function tapHome() {
@@ -502,9 +505,12 @@ function tapHome() {
   sl.min = 3; sl.max = 14; sl.step = 0.01; sl.value = ppm;
   sl.addEventListener('input', () => { ppm = Math.min(Number(sl.value), (innerWidth - 24) / COIN_500_MM); drawCoin(); fit(); });
   const coarse = matchMedia('(pointer: coarse)').matches;
-  cal.hidden = calibrated || !coarse; drawCoin();
-  $('#tap-cal-ok').addEventListener('click', () => { store.set('ee.ppm', { ppm, key: deviceKey(), method: 'coin', at: Date.now() }); calibrated = true; cal.hidden = true; fit(); });
-  $('#tap-cal-skip').addEventListener('click', () => { cal.hidden = true; fit(); });
+  // 동전 맞추기는 접어 둔 '더 정확히 맞추기'. 시작 조건이 아니다. 결과 화면에서 ?cal=1#tap-cal로 열어 올 수 있다.
+  const calSum = $('summary', cal);
+  const calLabel = () => { calSum.textContent = calibrated ? `더 정확히 맞추기 (500원 동전 · 맞춤 1mm = ${ppm.toFixed(2)}px)` : '더 정확히 맞추기 (500원 동전)'; };
+  if (params.get('cal') === '1') { cal.open = true; setTimeout(() => cal.scrollIntoView({ block: 'center' }), 50); }
+  calLabel(); drawCoin();
+  $('#tap-cal-ok').addEventListener('click', () => { store.set('ee.ppm', { ppm, key: deviceKey(), method: 'coin', at: Date.now() }); calibrated = true; cal.open = false; calLabel(); fit(); $('#tap-start').scrollIntoView({ block: 'center' }); });
   const ph = () => all.find(p => p.id === st.id) || all[0];
   // 시작 전 어림: 기기 화면 전체(CSS px)를 mm로. 시작하면 실제 보이는 화면으로 다시 잰다.
   const viewNow = () => (coarse ? { w: screen.width / ppm, h: screen.height / ppm } : { w: innerWidth / ppm, h: innerHeight / ppm });
@@ -512,17 +518,17 @@ function tapHome() {
     const p = ph(), v = viewNow(), fc = fitCheck(p.screen, v, st.hand);
     $('#tap-phone-name').textContent = p.name;
     const start = $('#tap-start');
-    const sizeNote = calibrated || !coarse ? '' : /Android/.test(navigator.userAgent) ? ' 동전으로 맞추지 않아 지금 폰을 흔한 6.7형으로 보고 어림했습니다. 더 작은 폰이면 동전으로 맞춰 주세요.' : ' 화면 크기를 동전으로 맞추지 않아 크기는 어림입니다.';
-    const pcNote = '';
+    const mm = v2 => String(Math.round(v2));
+    const sizeNote = calibrated || !coarse ? '' : /Android/.test(navigator.userAgent) ? ' 크기는 흔한 6.7형으로 어림했습니다.' : ' 크기는 어림입니다.';
     let msg;
-    if (!coarse) { msg = `지금 기기는 손에 쥐는 폰이 아닌 것 같습니다. 폰에서 열면 ${esc(p.name)} 화면을 실제 크기로 그려 시험합니다. 여기서는 마우스로 흐름만 볼 수 있습니다(이 창에 들어오는 단추 ${fc.testable}개).`; start.textContent = '흐름만 보기'; start.disabled = fc.testable === 0; }
+    if (!coarse) { msg = `손에 쥐는 폰이 아닌 것 같아 마우스로 흐름만 봅니다(이 창에 들어오는 단추 ${fc.testable}개). 폰에서 열면 실제 크기로 시험합니다.`; start.textContent = '흐름만 보기'; start.disabled = fc.testable === 0; }
     else if (fc.testable === 0) { msg = `<b>지금 화면에서는 ${esc(p.name)} 단추를 하나도 띄울 수 없습니다.</b> 더 큰 폰으로 열어 주세요.`; start.disabled = true; }
     else if (fc.smaller) {
       const outN = fc.out.map(id => TARGETS.find(t => t.id === id).short);
-      msg = `<b>지금 폰 화면(약 ${mmTxt(v.w)}×${mmTxt(v.h)}mm)이 ${esc(p.name)} 화면(${mmTxt(p.screen.w)}×${mmTxt(p.screen.h)}mm)보다 작습니다.</b> ${outN.length ? `${esc(outN.join(', '))} 단추 ${outN.length}개는 이 화면 밖이라 시험할 수 없어, 범위 안 단추 ${fc.testable}개만 시험합니다. 화면 밖 단추는 결과에 ‘시험 못 함’으로 남습니다.` : '단추는 모두 화면 안에 들어오지만 쥐는 자리가 조금 다를 수 있습니다.'}`;
+      msg = `<b>지금 폰(약 ${mm(v.w)}×${mm(v.h)}mm)이 ${esc(p.name)}(${mm(p.screen.w)}×${mm(p.screen.h)}mm)보다 작습니다.</b> ${outN.length ? `${esc(outN.join(', '))} ${outN.length}개는 화면 밖이라 시험할 수 없어 범위 안 ${fc.testable}개만 시험합니다.` : '단추는 모두 화면 안에 들어옵니다.'}`;
       start.textContent = outN.length ? `범위 안 ${fc.testable}개만 시험하기` : '한 손으로 쥐고 시작'; start.disabled = false;
-    } else { msg = `지금 폰 화면 약 ${mmTxt(v.w)}×${mmTxt(v.h)}mm, ${esc(p.name)} 화면 ${mmTxt(p.screen.w)}×${mmTxt(p.screen.h)}mm. 단추 ${fc.testable}개를 모두 시험합니다.`; start.textContent = '한 손으로 쥐고 시작'; start.disabled = false; }
-    $('#tap-fit').innerHTML = msg + sizeNote + pcNote + ` 한 개에 ${TAP_MS / 1000}초, 길어도 ${Math.ceil(MAX_MS / 1000)}초.`;
+    } else { msg = `지금 폰 약 ${mm(v.w)}×${mm(v.h)}mm, ${esc(p.name)} ${mm(p.screen.w)}×${mm(p.screen.h)}mm. 단추 ${fc.testable}개를 모두 시험합니다.`; start.textContent = '한 손으로 쥐고 시작'; start.disabled = false; }
+    $('#tap-fit').innerHTML = msg + sizeNote + ` 4초씩, 길어도 ${Math.ceil(MAX_MS / 1000)}초.`;
     $('#tap-fit').dataset.smaller = String(fc.smaller); $('#tap-fit').dataset.testable = String(fc.testable);
   }
   $('#tap-phone').addEventListener('change', e => { st.id = e.target.value; fit(); });
@@ -558,7 +564,7 @@ async function runTap(o) {
     if (!t.inside) { marks[t.id] = 'x'; continue; }
     const k = testable.indexOf(t);
     $('#tap-n', ov).textContent = `${k + 1}/${testable.length}`;
-    $('#tap-ai', ov).innerHTML = tapQuoteHtml(t.id);
+    $('#tap-ai', ov).innerHTML = tapQuoteHtml(t.id, { link: false });
     $('#tap-do', ov).innerHTML = `<b>${esc(t.label)}</b> 단추를 엄지로 누르세요`;
     $('#tap-miss', ov).textContent = '';
     btn.style.left = `${t.x * ppm - d / 2}px`; btn.style.top = `${t.y * ppm - d / 2}px`;
@@ -637,7 +643,7 @@ function pageTapResult(tap) {
   const box = $('#result');
   const touch = DATA.phones.filter(p => p.kind !== 'folder');
   const ph = touch.find(p => p.id === tap.phoneId) || touch[0];
-  if (!ph) { box.innerHTML = `<div class="state err"><b>시험한 폰을 이번 자료에서 찾지 못했습니다.</b><p>AI가 꼽은 폰 목록이 바뀌었을 수 있습니다.</p><div class="btn-row"><a class="btn" href="${BASE}#tap">다시 시험하기</a></div></div>`; document.querySelectorAll('.after-result').forEach(e => { e.hidden = true; }); return; }
+  if (!ph) { box.innerHTML = tpl('t-res-nophone'); document.querySelectorAll('.after-result').forEach(e => { e.hidden = true; }); return; }
   const who = tap.who || '이 분', s = summarizeTap(tap.marks);
   const nm = v => ORDER.filter(id => tap.marks[id] === v).map(id => TARGETS.find(t => t.id === id).short);
   const rows = ORDER.map((id, i) => { const t = TARGETS.find(x => x.id === id), v = tap.marks[id]; return `<li class="${v === '1' ? 'ok' : v === '0' ? 'no' : 'out'}" data-t="${id}"><span class="n">${i + 1}</span><b>${esc(t.label)}</b> <b class="res">${v === '1' ? '눌렀음' : v === '0' ? `${TAP_MS / 1000}초 안에 못 누름` : '시험 못 함 · 화면 밖'}</b><br>${tapQuoteHtml(id)}</li>`; }).join('');
@@ -648,7 +654,8 @@ function pageTapResult(tap) {
     <div class="tap-res">${tapFigSvg(ph, tap.marks)}<ol class="tap-list res">${rows}</ol></div>
     <p class="small">이 결과는 ‘이 자세로 이 단추를 눌렀다·못 눌렀다’는 기록입니다. 단추 자리는 안드로이드 기본 배치(Material Design 3) 어림이라 실제 카카오톡·유튜브와 몇 mm 다를 수 있습니다. 한 손으로만 눌렀는지, 다른 손이 거들었는지는 기계가 알 수 없습니다.${tap.calibrated ? '' : ' 화면 크기를 동전으로 맞추지 않아 단추 크기·자리도 어림입니다.'}${tap.fullscreen ? '' : ' 전체 화면이 되지 않아, 아래 도구 막대 높이만큼 단추가 위로 올라가 실제보다 어렵게 나왔을 수 있습니다.'}</p>
     ${nm('0').length ? `<p class="small"><b>못 누른 단추가 있다면</b> 매장에서 그 폰의 한 손 조작 모드를 켜 보세요(아래 단계). AI 효도폰 답 ${DATA.tasks?.top?.total ?? ''}개 중 한 손 조작 모드를 말한 답은 없었습니다.</p>` : ''}
-    <div class="btn-row"><a class="btn ghost" href="${BASE}?who=${encodeURIComponent(who)}#tap">다시 시험하기</a><a class="btn ghost" href="${BASE}measure/?who=${encodeURIComponent(who)}">보조: 엄지 범위 재기</a></div>
+    ${tap.calibrated ? '' : `<p class="small" id="cal-hint"><b>더 정확히:</b> 이번 시험은 화면 크기를 어림했습니다. 500원 동전으로 크기를 맞추고 다시 하면 단추가 실제 크기에 더 가까워집니다.</p>`}
+    <div class="btn-row">${tap.calibrated ? '' : `<a class="btn" id="cal-again" href="${BASE}?who=${encodeURIComponent(who)}&cal=1#tap-cal">동전으로 맞추고 다시 시험</a>`}<a class="btn ghost" href="${BASE}?who=${encodeURIComponent(who)}#tap">다시 시험하기</a><a class="btn ghost" href="${BASE}measure/?who=${encodeURIComponent(who)}">보조: 엄지 범위 재기</a></div>
     <p class="src">출처 <a href="${DATA.qUrl}">GenRank.com ‘${esc(DATA.qText)}’</a> <span>${esc(DATA.window)} 측정</span> <span>치수: 제조사 공식 사양</span></p>`;
   rememberTap({ t: params.get('t'), p: ph.id, h: tap.hand, w: who, c: tap.calibrated ? 1 : 0, at: Date.now() });
   $('#cmp1')?.closest('section')?.setAttribute('hidden', '');

@@ -19,8 +19,13 @@ async function tapCenter(p, sel) { const bx = await p.locator(sel).boundingBox()
 {
   const { ctx, p } = await phone(5.4);
   await p.goto(ORIGIN + '?who=%EC%97%84%EB%A7%88');
-  ok('첫 화면에 손 시험', await p.isVisible('#tap-start') && (await p.locator('#tap .tap-list li').count()) === 6);
-  ok('시험 전 AI 말 미리보기', /효도폰 답 일부/.test(await p.textContent('#tap .tap-list')));
+  ok('첫 화면에 손 시험', await p.isVisible('#tap-start') && (await p.locator('.tap-list li').count()) === 6);
+  ok('시험 전 AI 말 미리보기', /효도폰 답 일부/.test(await p.textContent('.tap-list')));
+  const sb = await p.locator('#tap-start').boundingBox();
+  ok('시작 단추가 첫 화면(844px) 안', sb && sb.y + sb.height <= 844, `${Math.round(sb?.y)}px`);
+  ok('동전 맞추기는 접혀 있음', !(await p.getAttribute('#tap-cal', 'open')));
+  ok('이번 주 새로 꼽은 폰이 첫 화면 안', (await p.locator('#h-again').boundingBox()).y < 844);
+  ok('AI 말 옆 GenRank.com 링크', (await p.locator('.tap-list .gr-src').count()) === 6);
   ok('크기 맞음 안내', /모두 시험/.test(await p.textContent('#tap-fit')));
   const t0 = Date.now();
   await p.click('#tap-start');
@@ -70,6 +75,19 @@ async function tapCenter(p, sel) { const bx = await p.locator(sel).boundingBox()
   ok('화면 밖 단추는 x', (t.match(/x/g) || []).length === 6 - n, t);
   ok('결과에 시험 못 함 표시', (await p.locator('.tap-list.res li.out').count()) === 6 - n && /시험하지 못했습니다/.test(await p.textContent('.lead')));
   ok('시험 못 함은 분모에서 뺌', new RegExp(`${n}개 중 ${n}개를`).test(await p.textContent('h1')));
+  await ctx.close();
+}
+
+// 2-1. 크기 어림 결과는 동전 맞추기를 권하고, 누르면 첫 화면에서 동전 칸이 열림
+{
+  const { ctx, p } = await phone(5.4);
+  await p.goto(ORIGIN + 'r/?t=001111&p=galaxy-a37&h=r&w=%EC%97%84%EB%A7%88&c=0&f=1');
+  ok('크기 어림이면 동전으로 다시 시험 권함', await p.isVisible('#cal-again'));
+  ok('결과 뒤 바로 할 일 목록', await p.isVisible('#h-next'));
+  ok('결과 AI 말 옆 GenRank.com 링크', (await p.locator('.tap-list.res .gr-src').count()) === 6);
+  await p.click('#cal-again');
+  await p.waitForURL(/cal=1/);
+  ok('동전 칸이 열림', (await p.getAttribute('#tap-cal', 'open')) !== null);
   await ctx.close();
 }
 

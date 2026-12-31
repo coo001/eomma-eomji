@@ -314,3 +314,26 @@ details ol { margin: 6px 0 4px; padding-left: 22px; font-size: 15px; }
 .tap-btn.miss { border-color: var(--cream-dim); background: transparent; box-shadow: none; }
 
 [hidden] { display: none !important; }
+
+/* 첫 화면 짧게: 시작 단추 먼저, 동전은 접어 둠 */
+.tap-lead { margin: 6px 0 4px; font-size: 18px; }
+.tap-go { margin: 12px 0 6px; }
+.tap-cal { margin: 12px 0 4px; border-top: 1px solid var(--line-strong); padding-top: 8px; }
+.tap-cal summary { cursor: pointer; font-weight: 700; font-size: 15px; padding: 8px 0; min-height: 24px; }
+.gr-src { color: var(--cream-dim); font-size: 13px; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.fact { font-size: 19px; line-height: 1.55; }
+.fact .gr-src { display: inline; }
+.again h2 { margin-top: 0; }
+.next-steps { padding-left: 20px; }
+.next-steps li { margin: 6px 0; }
+.again { margin: 14px 0 10px; padding: 12px 0 4px; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line-strong); }
+.again h2 { font-size: 18px; margin: 0 0 4px; }
+.again h3 { font-size: 16px; margin: 10px 0 2px; }
+.again p { margin: 4px 0; font-size: 15px; }
+.again .qw { display: block; font-size: 13px; color: var(--cream-dim); }
+/* 밝은 쪽지 안 출처 링크: 크림 배경에서 읽히게 */
+.slip .gr-src { color: var(--ink-dim); }
+.slip q { color: var(--ink); }
+.slip .qw, .slip .tq0, .slip .tq0 b { color: var(--ink-dim); }
+.week-status { color: var(--cream-dim); }
+.slip .week-status { color: var(--ink-dim); }

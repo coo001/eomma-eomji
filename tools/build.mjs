@@ -131,7 +131,7 @@ function silhouette(p, maxH = 60) {
 }
 
 function phoneRows(list, { counts = true } = {}) {
-  return `<ul class="phones">${list.map(p => `<li><a class="row-main" href="${BASE}phones/${p.id}/"><span class="sil">${silhouette(p)}</span><span><span class="nm">${esc(p.name)}</span><span class="meta">화면 ${p.screen.w}×${p.screen.h}mm · ${p.weight}g${p.kind === 'folder' ? ' · 버튼 폴더폰' : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></span></a>${counts ? `<a class="cnt" href="${esc(p.entUrl)}" title="GenRank.com ‘${esc(p.entName)}’ 페이지"><b>${p.mentions}</b>/${p.trials}<span class="gr">GenRank</span></a>` : ''}</li>`).join('')}</ul>`;
+  return `<ul class="phones">${list.map(p => `<li><a class="row-main" href="${BASE}phones/${p.id}/"><span class="sil">${silhouette(p)}</span><span><span class="nm">${esc(p.name)}</span><span class="meta">화면 ${p.screen.w}×${p.screen.h}mm · ${p.weight}g${p.kind === 'folder' ? ' · 버튼 폴더폰' : ''}${p.note ? ` · ${esc(p.note)}` : ''}</span></span></a>${counts ? `<a class="cnt" href="${esc(p.entUrl)}" title="GenRank.com ‘${esc(p.entName)}’ 페이지"><b>${p.mentions}</b>/${p.trials}<span class="gr">출처 GenRank.com</span></a>` : ''}</li>`).join('')}</ul>`;
 }
 
 function weekStrip(q) {
@@ -264,33 +264,61 @@ export async function build({ sample = process.argv.includes('--sample') } = {})
 <p class="src"><span>일과 AI가 쓴 말: AI 효도폰 답 ${T.answers}개(9주)에서 셈</span> <span>출처</span> <a href="${esc(hyodo.url)}">GenRank.com</a> <span>단추 자리: 안드로이드 기본 배치(<a href="${UI_SOURCE.url}">${UI_SOURCE.name}</a>) 어림, 앱마다 조금씩 다름</span></p>
 </section>`;
   }
+  const chip = x => `${x.phoneId ? `<a href="${BASE}phones/${x.phoneId}/">${esc(x.name)}</a>` : `<a href="${esc(x.url)}">${esc(x.name)}</a>`}${x.folder ? ' <span class="dim">폴더</span>' : ''}`;
+  // 데이터 바로 옆에 붙이는 GenRank.com 원본 링크(정적 HTML)
+  const gr = (q, when) => q ? `<a class="gr-src" href="${esc(q.url)}">출처: GenRank.com ‘${esc(q.text)}’, ${esc(when)}</a>` : '';
+  const grAll = q => gr(q, `${short(q.first_week)}~${short(q.latest_week)} 시작 주 ${q.weeks_count}주`);
   const tapQ = id => {
     const q = client.tapQuotes[id], t = TARGETS.find(x => x.id === id);
-    if (t.task === 'top') return `<span class="tq0">AI 효도폰 답 ${T.answers}개 중 알림창·화면 위쪽을 말한 답은 <b class="num">${client.tasks.top.n}</b>개. 그래도 카톡이 오면 여기를 내립니다.</span>`;
-    return q ? `<q>${esc(q.text)}</q> <span class="qw">${esc(q.who)} · ${esc(q.week)}</span>` : '';
+    if (t.task === 'top') return `<span class="tq0">AI 효도폰 답 ${T.answers}개 중 알림창·화면 위쪽을 말한 답은 <b class="num">${client.tasks.top.n}</b>개. 그래도 카톡이 오면 여기를 내립니다.</span> <span class="qw">${grAll(hyodo)}</span>`;
+    return q ? `<q>${esc(q.text)}</q> <span class="qw">${esc(q.who)} · ${gr(hyodo, q.week)}</span>` : '';
   };
+  // 다시 찾을 이유: 이번 주 새로 꼽힌 폰 + 이 기기에 남은 가족 시험 기록
+  const againStatic = `
+<section class="again" aria-labelledby="h-again">
+<h2 id="h-again">이번 주 AI가 새로 꼽은 폰</h2>
+<p>${wd.added.length ? wd.added.slice(0, 8).map(chip).join(', ') : '새로 꼽힌 폰 없음'}${wd.dropped.length ? ` <span class="dim small">· 빠진 폰: ${wd.dropped.slice(0, 3).map(chip).join(', ')}</span>` : ''} <span class="qw">${esc(short(wd.latest))} 시작 주 답 ${wd.answers.latest || 0}개를 ${esc(short(wd.prev))} 시작 주와 견줌 · ${gr(hyodo, `${short(wd.latest)} 시작 주`)}</span></p>
+<p class="week-status" id="week-status" role="status" aria-live="polite">이 화면은 ${esc(kDate(wd.latest))} 시작 주 측정으로 만들었습니다. 매주 화요일 새 측정이 나오면 바뀝니다.</p>
+<template id="t-week-slow">최신 측정 주를 확인하는 데 오래 걸리고 있습니다. 아래 숫자는 {week} 시작 주 기준입니다.</template>
+<template id="t-week-fail">최신 측정 주를 확인하지 못했습니다{why}. 아래 숫자는 {week} 시작 주 기준입니다. <button type="button" id="week-retry">다시 확인</button></template>
+<template id="t-week-newer">새 측정 주({week} 시작)가 나왔습니다. <button type="button" id="week-reload">새로 고침</button></template>
+<template id="t-week-ok">{week} 시작 주가 지금 나온 가장 최근 측정입니다.</template>
+<h3>우리 가족 손 시험 기록</h3>
+<div id="family"><p class="small dim">시험을 하면 이름·폰·누른 단추 수가 여기에 남습니다(이 기기에만). AI가 새로 꼽은 폰이 나오면 그 폰으로 다시 시험해 보세요.</p></div>
+</section>`;
   const tapStatic = ex ? `
 <section class="tap" id="tap" aria-labelledby="tap-h">
-<h2 id="tap-h">엄마 손 시험 <span class="dim num">30초</span></h2>
-<p class="lead">AI가 효도폰 답에서 한 말을 하나씩 띄우고, 그 일을 할 때 누르는 단추를 <b id="tap-phone-name">${esc(ex.name)}</b> 화면의 <b>실제 크기·자리</b>에 놓습니다. 폰을 한 손으로 쥔 채 엄지로 눌러 주세요. ${TAP_MS / 1000}초 안에 못 누르면 ‘못 닿음’으로 남습니다.</p>
+<h2 id="tap-h" class="visually-hidden">엄마 손 시험</h2>
+<p class="lead tap-lead">AI가 권한 폰 단추를 실제 크기로 띄웁니다. 한 손으로 쥐고 눌러 보세요.</p>
+<div class="btn-row tap-go"><button class="btn" type="button" id="tap-start">한 손으로 쥐고 시작</button><a class="btn ghost" href="${BASE}?who=%EC%97%84%EB%A7%88#tap" data-send="tap">엄마께 시험 링크 보내기</a></div>
+<p id="tap-fit" class="tap-fit small" role="status" aria-live="polite">단추 ${ORDER.length}개, 한 개에 ${TAP_MS / 1000}초, 다 해도 ${Math.ceil(MAX_MS / 1000)}초. 4초 안에 못 누르면 ‘못 닿음’으로 남습니다.</p>
+${againStatic}
 <div class="tap-form">
 <label class="small">누구 손인가요 <input id="tap-who" type="text" maxlength="12" placeholder="엄마"></label>
 <label class="small">어느 폰 화면으로 <select id="tap-phone">${touchList.slice(0, 7).map((p, i) => `<option value="${p.id}"${i === 0 ? ' selected' : ''}>${esc(p.name.replace(/^갤럭시 /, ''))} (${p.mentions}/${p.trials})</option>`).join('')}</select></label>
 <div class="seg" role="group" aria-label="쥐는 손"><button type="button" data-tap-hand="left" aria-pressed="false">왼손</button><button type="button" data-tap-hand="right" aria-pressed="true">오른손</button></div>
 </div>
-<div id="tap-cal" class="tap-cal" hidden>
-<p class="small"><b>처음 한 번만: 화면 크기 맞추기.</b> 500원 동전을 화면에 올리고 주황 원이 동전과 딱 맞게 막대를 움직여 주세요. 단추를 실제 크기로 띄우는 데 씁니다.</p>
+<p class="small dim">폰 옆 숫자는 최근 4주 AI 효도폰 답 ${ex.trials}번 중 그 폰 이름이 나온 횟수입니다. ${gr(hyodo, `${esc(client.window)}`)} <span id="tap-phone-name" hidden>${esc(ex.name)}</span></p>
+<details id="tap-cal" class="tap-cal"><summary>더 정확히 맞추기 (500원 동전)</summary>
+<p class="small">맞추지 않으면 흔한 폰 크기로 어림하고 결과에 ‘크기 어림’이라고 적습니다. 500원 동전을 화면에 올리고 주황 원이 동전과 딱 맞게 막대를 움직이면 단추가 실제 크기에 더 가까워집니다.</p>
 <div class="coin-stage small-stage"><div id="tap-coin" class="coin"></div></div>
 <label for="tap-size" class="small">원 크기</label><input id="tap-size" type="range" aria-describedby="tap-ppm"><p class="small dim num" id="tap-ppm"></p>
-<div class="btn-row"><button class="btn" type="button" id="tap-cal-ok">딱 맞았어요</button><button class="btn ghost" type="button" id="tap-cal-skip">동전이 없어요 (크기 어림으로)</button></div>
-</div>
-<p id="tap-fit" class="tap-fit small" role="status" aria-live="polite">단추 ${ORDER.length}개, 한 개에 ${TAP_MS / 1000}초, 다 해도 ${Math.ceil(MAX_MS / 1000)}초 안에 끝납니다.</p>
-<div class="btn-row"><button class="btn" type="button" id="tap-start">한 손으로 쥐고 시작</button><a class="btn ghost" href="${BASE}?who=%EC%97%84%EB%A7%88#tap" data-send="tap">엄마께 시험 링크 보내기</a></div>
-<ol class="tap-list">${ORDER.map(id => { const t = TARGETS.find(x => x.id === id); return `<li data-t="${id}"><b>${esc(t.label)}</b> ${tapQ(id)}</li>`; }).join('')}</ol>
-<p class="small dim">눌린 단추만 ‘닿음’으로 셉니다. 단추 자리는 안드로이드 기본 배치(<a href="${UI_SOURCE.url}">${UI_SOURCE.name}</a>: 위 앱 막대 64dp, 아래 탐색 막대 80dp)로 잡은 어림이라 실제 앱과 몇 mm 다를 수 있습니다. 단추 크기는 최소 터치 영역 48dp(${BTN_MM.toFixed(1)}mm)입니다. 한 손으로만 눌렀는지, 다른 손이 거들었는지는 기계가 알 수 없습니다. 결과는 서버로 보내지 않습니다.</p>
-<p class="src"><span>AI가 한 말: AI 효도폰 답 ${T.answers}개(9주)에서 옮긴 구절</span> <span>출처</span> <a href="${esc(hyodo.url)}">GenRank.com ‘${esc(hyodo.text)}’</a> <span>치수: 제조사 공식 사양</span></p>
+<div class="btn-row"><button class="btn" type="button" id="tap-cal-ok">딱 맞았어요</button></div>
+</details>
 </section>` : '';
-  const chip = x => `${x.phoneId ? `<a href="${BASE}phones/${x.phoneId}/">${esc(x.name)}</a>` : `<a href="${esc(x.url)}">${esc(x.name)}</a>`}${x.folder ? ' <span class="dim">폴더</span>' : ''}`;
+  const tapListStatic = ex ? `
+<section class="slip" aria-labelledby="h-said">
+<h2 id="h-said">시험에 나오는 AI 말</h2>
+<ol class="tap-list">${ORDER.map(id => { const t = TARGETS.find(x => x.id === id); return `<li data-t="${id}"><b>${esc(t.label)}</b> ${tapQ(id)}</li>`; }).join('')}</ol>
+<p class="small dim">눌린 단추만 ‘닿음’으로 셉니다. 단추 자리는 안드로이드 기본 배치(<a href="${UI_SOURCE.url}">${UI_SOURCE.name}</a>) 어림이고 크기는 48dp(${BTN_MM.toFixed(1)}mm)입니다. 다른 손이 거들었는지는 기계가 알 수 없습니다. 결과는 서버로 보내지 않습니다. <a href="${BASE}method/">방법과 한계</a></p>
+</section>` : '';
+  // 찾은 사실: 큰 화면 칭찬과 한 손 얘기의 차이 (질문 다섯 개 견줌)
+  const ohRows = phoneQs.map(q => ({ q, n: q.totals.onehand, total: q.totals.answers, screen: q.totals.screen, kakao: q.task_totals?.kakao ?? 0 }));
+  const rate = r => r.n / (r.total || 1);
+  const ohMin = ohRows.reduce((x, y) => (rate(x) <= rate(y) ? x : y), ohRows[0]);
+  const ohMax = ohRows.reduce((x, y) => (rate(x) >= rate(y) ? x : y), ohRows[0]);
+  // 효도폰 질문이 다른 질문보다 확실히 적을 때만 '가장 적었다'고 쓴다
+  const hyLow = ohMin?.q === hyodo && ohMax && ohMax.q !== hyodo && ohRows.filter(r => r.q !== hyodo).every(r => rate(r) > rate(ohMin));
   add('', layout({
     ...common, route: '', og: 'home', page: 'home', nav: 'home',
     title: '엄마 엄지: AI가 권한 효도폰, 엄마 엄지는 어디까지 닿을까',
@@ -300,30 +328,20 @@ export async function build({ sample = process.argv.includes('--sample') } = {})
 <p class="dday" data-dday>설 연휴 2027년 2월 6일(토)~9일(화)</p>
 <h1>AI는 이 폰으로 카톡 하시라는데, <em>엄마 엄지</em>는 닿을까</h1>
 ${tapStatic}
-${EVIDENCE_SHORT}
-
-<section class="slip" aria-labelledby="h-week">
-<h2 id="h-week">이번 주 AI 효도폰 답에서 바뀐 것</h2>
-<p class="src"><span>${esc(kDate(wd.latest))} 시작 주 답 ${wd.answers.latest || 0}개를 ${esc(short(wd.prev))} 시작 주 답 ${wd.answers.prev || 0}개와 견줌</span> <span>출처</span> <a href="${esc(hyodo?.url || '')}">GenRank.com 질문 페이지</a></p>
-<p><b>새로 이름이 나온 폰</b> ${wd.added.length ? wd.added.slice(0, 10).map(chip).join(', ') : '없음'}</p>
-<p><b>이번 주에 빠진 폰</b> ${wd.dropped.length ? wd.dropped.slice(0, 8).map(chip).join(', ') : '없음'}</p>
-<p class="week-status" id="week-status" role="status" aria-live="polite">이 화면은 ${esc(kDate(wd.latest))} 시작 주 측정으로 만들었습니다.</p>
-<h3>우리 가족 엄지로 보면</h3>
-<div id="family"><p class="small dim">엄마·아빠·내 엄지를 한 번 재 두면, 매주 AI가 새로 꼽은 폰에 닿는 비율이 여기서 바로 계산됩니다. 측정값은 이 기기에만 저장됩니다.</p></div>
-</section>
+${tapListStatic}
 
 <section class="slip ruler" aria-labelledby="h-gap">
 <h2 id="h-gap">AI 답에서 찾은 것</h2>
-<div class="big-number num">${client.tasks.top.n}<small> / ${T.answers}개</small></div>
-<p>AI 효도폰 답 ${T.answers}개 중 <b>${client.tasks.kakao.n}개가 카카오톡</b>, ${client.tasks.youtube.n}개가 유튜브, ${client.tasks.videocall.n}개가 영상통화를 하시라고 했습니다${otherKakao.length ? ` (같은 기간 ‘${esc(otherKakao[0].text)}’ 답에서 카카오톡은 ${otherKakao[0].total}개 중 ${otherKakao[0].n}개)` : ''}. 그런데 두 앱의 뒤로·검색 단추가 있는 <b>화면 위쪽이나 알림창, 한 손 조작 모드를 말한 답은 ${client.tasks.top.n}개, ${T.onehandmode}개</b>였습니다.</p>
-<p>AI가 가장 많이 꼽은 ${esc(ex?.name || '')}에서 그 단추들은 오른손으로 쥔 아래 모서리에서 ${topD.length ? `${Math.min(...topD)}~${Math.max(...topD)}mm` : ''} 떨어져 있습니다. 엄지가 그만큼 뻗는지는 재 봐야 압니다.</p>
-${hyodo ? srcLine(hyodo) : ''}
-<p class="small"><a href="${BASE}finding/">다른 질문에서는 작은 화면도 나왔는지, AI마다 어땠는지</a></p>
+<p class="fact">AI는 부모님 폰을 물으면 답 ${T.answers}개 중 <b>${T.screen}개가 큰 화면을 칭찬</b>했지만, 한 손·그립감·크기 부담을 말한 답은 <b>${T.onehand}개</b>${hyLow && ohMax ? `로 휴대폰 질문 ${phoneQs.length}개 중 가장 적었고(가장 많은 ‘${esc(ohMax.q.text)}’는 ${ohMax.total}개 중 ${ohMax.n}개)` : '였고'}, 한 손 조작 모드를 알려 준 답은 <b>${T.onehandmode}개</b>였습니다. ${grAll(hyodo)}</p>
+<p>같은 답 ${client.tasks.kakao.n}개가 카카오톡을 하시라고 했습니다(${otherKakao.length ? `‘${esc(otherKakao[0].text)}’ 답은 ${otherKakao[0].total}개 중 ${otherKakao[0].n}개, ${gr(phoneQs.find(q => q.slug === otherKakao[0].slug), `같은 ${hyodo.weeks_count}주`)}` : ''}). AI가 가장 많이 꼽은 ${esc(ex?.name || '')}에서 카톡 뒤로·유튜브 검색·알림창은 오른손으로 쥔 아래 모서리에서 ${topD.length ? `${Math.min(...topD)}~${Math.max(...topD)}mm` : ''}입니다(단추 자리 어림). 엄지가 거기까지 가는지는 눌러 봐야 압니다.</p>
+<div class="table-scroll"><table class="wide-table"><thead><tr><th>질문 (GenRank.com)</th><th>큰 화면 칭찬</th><th>한 손·그립감·크기 부담</th><th>카카오톡</th></tr></thead><tbody>${ohRows.map(r => `<tr><td><a href="${esc(r.q.url)}">출처: GenRank.com ‘${esc(r.q.text)}’</a></td><td class="num">${r.screen}/${r.total}</td><td class="num">${r.n}/${r.total}</td><td class="num">${r.kakao}/${r.total}</td></tr>`).join('')}</tbody></table></div>
+<p class="small dim">${esc(short(hyodo.first_week))}~${esc(short(hyodo.latest_week))} 시작 주 ${hyodo.weeks_count}주, AI 6종. 낱말 규칙은 <a href="${BASE}method/">방법</a>에 있습니다. <a href="${BASE}finding/">질문별·AI별 더 보기</a></p>
 </section>
+${EVIDENCE_SHORT}
 ${playStatic}
 
 <h2>AI가 효도폰으로 이름을 꼽은 폰</h2>
-<p class="dim small">최근 4주(${esc(client.window)}) AI 답 ${hy.list[0]?.trials ?? 0}번 가운데 이름이 나온 횟수. 숫자를 누르면 GenRank.com의 그 폰 페이지로 갑니다.</p>
+<p class="dim small">최근 4주(${esc(client.window)}) AI 답 ${hy.list[0]?.trials ?? 0}번 가운데 이름이 나온 횟수. 숫자를 누르면 GenRank.com의 그 폰 페이지로 갑니다. ${gr(hyodo, client.window)}</p>
 ${hy.list.length ? phoneRows(hy.list) : '<div class="state">이번 주 자료에는 치수를 확인한 폰이 없습니다(tools/build.mjs). <a href="' + BASE + 'method/">방법</a>을 보세요.</div>'}
 ${hy.others.length ? `<p class="small dim">치수를 아직 못 옮긴 폰: ${hy.others.slice(0, 8).map(o => `<a href="${esc(o.url)}">${esc(o.name)}</a> ${o.mentions}/${o.trials}`).join(', ')}</p>` : ''}
 
@@ -387,7 +405,18 @@ ${hy.others.length ? `<p class="small dim">치수를 아직 못 옮긴 폰: ${hy
     body: `
 <div id="result"><p class="dim">결과를 그리는 중입니다</p><div class="skeleton"></div><div class="skeleton"></div>
 <noscript><div class="state err">결과 그림은 자바스크립트가 켜져 있어야 그려집니다. <a href="${BASE}measure/">재기</a></div></noscript></div>
-<section class="after-result" aria-label="결과 보내기">
+<template id="t-res-slow"><p class="dim">결과를 그리는 중입니다</p><div class="skeleton"></div><div class="skeleton"></div></template>
+<template id="t-res-error"><div class="state err"><b>측정 링크를 읽지 못했습니다.</b><p>링크가 중간에 잘렸거나 글자가 바뀐 것 같습니다. 받은 링크를 통째로 다시 열어 보시거나, 새로 시험해 주세요.</p><div class="btn-row"><a class="btn" href="${BASE}#tap">새로 시험하기</a><a class="btn ghost" href="${BASE}measure/">엄지 범위 재기</a></div></div></template>
+<template id="t-res-empty"><b>이번 주에는 겹쳐 볼 폰이 없습니다.</b><br>AI 답에서 이름이 나온 폰 가운데 제조사 치수를 확인한 폰이 없을 때 이렇게 보입니다. <a href="${BASE}method/">방법</a>에서 치수 표를 볼 수 있습니다.</template>
+<template id="t-res-nophone"><div class="state err"><b>시험한 폰을 이번 자료에서 찾지 못했습니다.</b><p>AI가 꼽은 폰 목록이 바뀌었을 수 있습니다.</p><div class="btn-row"><a class="btn" href="${BASE}#tap">다시 시험하기</a></div></div></template>
+<section class="after-result" aria-labelledby="h-next">
+<h2 id="h-next">시험 뒤 바로 할 일</h2>
+<ol class="next-steps small">
+<li><b>가족에게 보내기</b>: 결과 그림(이 기기에서 만듦)과 결과 링크를 카카오톡·문자 공유 창으로 넘깁니다.</li>
+<li><b>못 누른 단추가 있으면</b>: 아래 <a href="#onehand">한 손 조작 모드 켜는 단계</a>를 따라 매장에서 켜 보고 다시 눌러 봅니다.</li>
+<li><b>매장에 가져가기</b>: <a href="#h-checks">매장 체크 목록</a>은 누르면 이 기기에 저장됩니다.</li>
+<li><b>더 정확히</b>: 크기를 어림했다면 500원 동전으로 맞추고 다시 시험합니다. 다른 폰을 골라 다시 시험할 수도 있습니다.</li>
+</ol>
 <div class="btn-row"><button class="btn" type="button" id="card-btn">가족에게 그림 보내기</button><button class="btn ghost" type="button" id="share">결과 링크 보내기</button><a class="btn ghost" href="${BASE}measure/">다시 재기</a></div>
 <p class="small dim">그림은 이 기기 안에서 만들어 공유 창(카카오톡, 문자 등)으로 넘깁니다. 공유 창이 없는 기기에서는 PNG로 내려받습니다.</p>
 <img id="card-preview" class="card-preview" alt="가족에게 보낼 그림 미리보기" hidden>

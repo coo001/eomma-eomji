@@ -50,11 +50,15 @@ test('첫 HTML에 쓰는 화면(놀이판)·이번 주 변화·질문 주소·Ge
   assert.match(h, /id="play-svg"/);
   assert.match(h, /id="play-reach" d="M/);
   assert.match(h, /어림/);
-  assert.match(h, /이번 주 AI 효도폰 답에서 바뀐 것/);
+  assert.match(h, /이번 주 AI가 새로 꼽은 폰/);
+  // 정적 HTML에 상태 문구와 데이터 옆 GenRank.com 링크가 있다
+  for (const id of ['t-week-slow', 't-week-fail', 't-week-newer']) assert.match(h, new RegExp(`<template id="${id}">`), id);
+  assert.ok((h.match(/class="gr-src" href="https:\/\/www\.genrank\.com\//g) || []).length >= 5, '데이터 옆 GenRank 링크');
+  assert.ok(h.indexOf('id="tap-start"') < h.indexOf('id="tap-cal"'), '시작 단추가 동전보다 먼저');
   assert.match(h, /href="\/eomma-eomji\/q\/[^"]+\/"/);
   assert.match(h, /href="https:\/\/www\.genrank\.com\/ko-kr\/q\//);
   const r = await fs.readFile('tmp-test-site/r/index.html', 'utf8');
-  for (const id of ['card-btn', 'checks', 'onehand', 'cmp1', 'cmp2']) assert.match(r, new RegExp(`id="${id}"`), id);
+  for (const id of ['card-btn', 'checks', 'onehand', 'cmp1', 'cmp2', 'h-next', 't-res-error', 't-res-empty', 't-res-nophone', 't-res-slow']) assert.match(r, new RegExp(`id="${id}"`), id);
   assert.match(h, /id="play-marks"><g class="mk/);
   assert.match(h, /id="play-tasks"><div class="task/);
   assert.match(h, /AI가 하시라던 일의 단추에 닿음/);
